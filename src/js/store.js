@@ -308,6 +308,26 @@ const Store = {
     return this.saveData();
   },
 
+  // ========== V7.2: AI Quiz Records ==========
+  getQuizRecords() { return this._data.aiQuizRecords || []; },
+
+  saveQuizRecord(record) {
+    if (!this._data.aiQuizRecords) this._data.aiQuizRecords = [];
+    this._data.aiQuizRecords.unshift(record); // newest first
+    if (this._data.aiQuizRecords.length > 50) this._data.aiQuizRecords = this._data.aiQuizRecords.slice(0, 50);
+    return this.saveData();
+  },
+
+  deleteQuizRecord(recordId) {
+    if (!this._data.aiQuizRecords) return;
+    this._data.aiQuizRecords = this._data.aiQuizRecords.filter(function(r) { return r.id !== recordId; });
+    return this.saveData();
+  },
+
+  getQuizRecord(id) {
+    return (this._data.aiQuizRecords || []).find(function(r) { return r.id === id; });
+  },
+
   // ========== V7: Reward System (灵动模式) ==========
   _getReward() {
     if (!this._data.reward) {

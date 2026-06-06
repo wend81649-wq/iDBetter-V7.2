@@ -73,6 +73,7 @@ const WeakpointsPage = {
           <button class="btn btn-primary btn-sm" onclick="WeakpointsPage.reviewWeakPoint('${wp.cardId}', ${wp.blankIndex})">
             ${I18n.t('reviewNow')}
           </button>
+          <button class="btn btn-sm" onclick="event.stopPropagation();WeakpointsPage.aiErrorQuiz()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-size:11px;">🤖 AI错题出题</button>
         </div>
       `).join('');
     } else {
@@ -385,5 +386,31 @@ const WeakpointsPage = {
 
   async reviewWeakPoint(cardId, blankIndex) {
     StudyPage.openCard(cardId, blankIndex, 'dictation', true);
+  },
+
+  // V7.2: AI error-focused quiz
+  async aiErrorQuiz() {
+    if (!Utils.isAdvancedMode()) { Utils.showToast('请先开启高级模式','error'); return; }
+    if (!Utils.isAIConfigured()) { Utils.showToast('请先配置 AI API Key','error'); return; }
+    var wps = Store.getWeakPoints();
+    if (wps.length === 0) { Utils.showToast('没有薄弱点，无需针对性出题','error'); return; }
+    var errorContent = wps.map(function(wp,i){ return (i+1)+'. 卡片:'+(wp.cardTitle||'')+' 错误词:'+(wp.text||'')+' 错误率:'+(wp.errorRate||0)+'%'; }).join('\n');
+    Utils.showToast('⏳ AI 正在针对薄弱点生成题目...','');
+    try {
+      var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
+      // Generate quiz focused on error content
+      var systemMsg = '你是智能出题助手。用户有以下薄弱环节，请针对性出题帮助巩固。\n返回JSON数组，每题含type(fill/choice/dictation)、对应字段和explanation。';
+      var userMsg = '薄弱点：\n'+errorContent.substring(0,3000)+'\n\n生成'+qs.count+'道针对性练习题。';
+      var result = await Utils.aiChat([{role:'system',content:systemMsg},{role:'user',content:userMsg}],{temperature:0.8,maxTokens:3000});
+      var questions = []; try { var m = result.match(/\[[\s\S]*\]/); if(m) questions = JSON.parse(m[0]); } catch(e){}
+      if (questions.length===0) throw new Error('AI返回为空');
+      // Show quiz
+      StudyPage._quizData = questions;
+      StudyPage._quizIndex = 0;
+      StudyPage._quizAnswers = new Array(questions.length).fill(null);
+      var overlay = Utils.showModal('🎯 错题强化 ('+questions.length+'题)','<div id="err-quiz-content"></div>',function(){},'关闭');
+      // Use a simplified quiz flow
+      StudyPage._renderQuizQuestion(overlay);
+    } catch(err) { Utils.showToast('❌ '+Utils.escapeHtml(err.message||'出题失败'),'error'); }
   }
 };

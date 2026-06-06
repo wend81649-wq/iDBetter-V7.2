@@ -1030,28 +1030,71 @@ Utils.aiGenerateExamples = async function(term, context) {
   ], { temperature: 0.8, maxTokens: 500 });
 };
 
-// ⑫ AI 智能出题 — 根据卡片内容生成选择题
-Utils.aiGenerateQuiz = async function(cardContent, title, count) {
+// ⑫ AI 智能出题 — 多题型 + 并行 + 缓存
+Utils.aiGenerateQuiz = async function(cardContent, title, count, typeRatio) {
   count = count || 5;
-  var systemMsg = '你是 iDBetter 的智能出题助手。根据提供的文本内容生成选择题（4个选项A/B/C/D）。每道题包含：题干、4个选项、正确答案、简要解析。请严格输出纯JSON数组格式：\n[{"question":"题干","options":["A. 选项1","B. 选项2","C. 选项3","D. 选项4"],"answer":"A","explanation":"解析"}]';
-  var userMsg = '根据以下文本生成' + count + '道选择题：\n\n标题：' + (title || '无标题') + '\n内容：\n' + cardContent.substring(0, 3000);
+  typeRatio = typeRatio || { fill: 3, choice: 3, dictation: 2, total: 8 };
+  var totalQ = typeRatio.total || count;
+  var fillCount = Math.round(totalQ * (typeRatio.fill || 3) / Math.max(1, (typeRatio.fill||3)+(typeRatio.choice||3)+(typeRatio.dictation||2)));
+  var choiceCount = Math.round(totalQ * (typeRatio.choice || 3) / Math.max(1, (typeRatio.fill||3)+(typeRatio.choice||3)+(typeRatio.dictation||2)));
+  var dictCount = totalQ - fillCount - choiceCount;
+  if (dictCount < 0) { choiceCount += dictCount; dictCount = 0; }
 
-  var result = await Utils.aiChat([
-    { role: 'system', content: systemMsg },
-    { role: 'user', content: userMsg }
-  ], { temperature: 0.8, maxTokens: 3000 });
-
-  // Try to parse JSON from response
+  // Check cache (24h)
+  var cacheKey = 'aiQuiz_' + (title||'') + '_' + cardContent.substring(0,100).replace(/[^a-zA-Z一-鿿]/g,'');
   try {
-    var jsonMatch = result.match(/\[[\s\S]*\]/);
-    if (jsonMatch) {
-      var parsed = JSON.parse(jsonMatch[0]);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
+    var cached = JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if (cached && cached.time && (Date.now()-cached.time<86400000) && cached.questions && cached.questions.length>=totalQ) {
+      return cached.questions.slice(0, totalQ);
     }
-  } catch(e) { /* parse error */ }
-  throw new Error('AI 返回格式异常，请重试');
+  } catch(e) {}
+
+  // Build prompts for parallel generation
+  var tasks = [];
+  if (fillCount > 0) {
+    tasks.push({ type: 'fill', count: fillCount, prompt: buildPrompt('fill', fillCount, cardContent, title) });
+  }
+  if (choiceCount > 0) {
+    tasks.push({ type: 'choice', count: choiceCount, prompt: buildPrompt('choice', choiceCount, cardContent, title) });
+  }
+  if (dictCount > 0) {
+    tasks.push({ type: 'dictation', count: dictCount, prompt: buildPrompt('dictation', dictCount, cardContent, title) });
+  }
+
+  // Parallel API calls
+  var results = await Promise.all(tasks.map(function(t) {
+    return Utils.aiChat([
+      { role: 'system', content: t.prompt.system },
+      { role: 'user', content: t.prompt.user }
+    ], { temperature: 0.8, maxTokens: 2000 }).then(function(r) {
+      try { var m = r.match(/\[[\s\S]*\]/); if (m) { var p = JSON.parse(m[0]); return p.map(function(q) { q.type = t.type; return q; }); } } catch(e) {}
+      return [];
+    }).catch(function() { return []; });
+  }));
+
+  var questions = [];
+  results.forEach(function(r) { questions = questions.concat(r); });
+  if (questions.length === 0) throw new Error('AI 返回格式异常，请重试');
+
+  // Cache result
+  try { localStorage.setItem(cacheKey, JSON.stringify({ time: Date.now(), questions: questions })); } catch(e) {}
+
+  return questions.slice(0, totalQ);
+
+  function buildPrompt(type, count, content, title) {
+    var sys = '', usr = '';
+    if (type === 'fill') {
+      sys = '你是智能出题助手。根据文本生成填空题。每题包含：原文句子(用___标记挖空位置)、答案、解析。返回JSON：[{"type":"fill","sentence":"含___的句子","answer":"答案","hint":"提示","explanation":"解析"}]';
+      usr = '根据文本生成'+count+'道填空题。标题：'+(title||'无')+'\n内容：\n'+content.substring(0,3000);
+    } else if (type === 'choice') {
+      sys = '你是智能出题助手。生成选择题(4选项)。返回JSON：[{"type":"choice","question":"题干","options":["A.","B.","C.","D."],"answer":"A","explanation":"解析"}]';
+      usr = '根据文本生成'+count+'道选择题。标题：'+(title||'无')+'\n内容：\n'+content.substring(0,3000);
+    } else if (type === 'dictation') {
+      sys = '你是智能出题助手。生成默写题，给出提示让用户默写原文关键句。返回JSON：[{"type":"dictation","hint":"提示语","answer":"完整默写答案","context":"上下文提示","explanation":"解析"}]';
+      usr = '根据文本生成'+count+'道默写题。标题：'+(title||'无')+'\n内容：\n'+content.substring(0,3000);
+    }
+    return { system: sys, user: usr };
+  }
 };
 
 // ⑩ AI 智能挖空
@@ -1086,4 +1129,42 @@ Utils.aiScoreReading = async function(originalText, recognizedText) {
   ], { temperature: 0.3, maxTokens: 500 });
   try { var m = result.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); } catch(e) {}
   return { score: 80, comment: '（AI评分暂不可用）' };
+};
+
+// ⑤A AI 生成学习建议(每周)
+Utils.aiWeeklySuggestion = async function(studyData) {
+  var sys = '你是学习顾问。根据用户一周的学习数据，生成一条个性化建议(不超过100字)。重点指出薄弱环节和改进方向。直接返回建议文字。';
+  var usr = '本周数据：总学习'+studyData.totalSeconds+'分钟，完成'+studyData.totalAnswers+'题，正确率'+studyData.accuracy+'%，薄弱点：'+studyData.weakAreas+'。连续学习'+studyData.streak+'天。';
+  try {
+    return await Utils.aiChat([{role:'system',content:sys},{role:'user',content:usr}],{temperature:0.7,maxTokens:200});
+  } catch(e) { return '继续加油！坚持每天学习，进步就在不远处 💪'; }
+};
+
+// ⑤B AI 生成个性化鼓励语
+Utils.aiEncouragement = async function(performanceData) {
+  var sys = '你是学习鼓励助手。根据学习表现生成一句温暖的鼓励语(不超过40字)。直接返回鼓励语。';
+  var usr = '本次正确率'+performanceData.pct+'%，连续正确'+performanceData.streak+'题，今日完成'+performanceData.todayCompleted+'题。';
+  try {
+    return await Utils.aiChat([{role:'system',content:sys},{role:'user',content:usr}],{temperature:0.9,maxTokens:100});
+  } catch(e) { return performanceData.pct>=80?'太棒了！继续保持 🔥':performanceData.pct>=60?'不错！再练练会更好 💪':'加油！每一次错误都是进步 📚'; }
+};
+
+// ⑥ AI 预测遗忘临界点
+Utils.aiPredictForgetting = async function(cardData) {
+  var sys = '你是记忆分析助手。根据卡片的学习历史，预测下次遗忘概率超过30%的时间点(天)。返回JSON：{"predictedDays":数字,"risk":"low/medium/high","advice":"简短建议"}';
+  var usr = '标题：'+(cardData.title||'')+'\nFSRS稳定性：'+(cardData.stability||0)+'天，难度：'+(cardData.difficulty||0)+'/10，复习次数：'+(cardData.reps||0)+'，错误次数：'+(cardData.lapses||0);
+  try {
+    var r = await Utils.aiChat([{role:'system',content:sys},{role:'user',content:usr}],{temperature:0.3,maxTokens:200});
+    var m = r.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]);
+  } catch(e) {}
+  return { predictedDays: Math.max(1,Math.round((cardData.stability||3)*0.8)), risk:'medium', advice:'建议按FSRS排程复习' };
+};
+
+// ⑦ AI 生成提醒消息
+Utils.aiReminderMessage = async function(context) {
+  var sys = '你是学习提醒助手。生成一条温馨的学习提醒(不超过50字)。直接返回提醒文字。';
+  var usr = '待复习：'+(context.reviewCount||0)+'张，今日已学'+(context.todayMinutes||0)+'分钟，连续'+(context.streak||0)+'天。';
+  try {
+    return await Utils.aiChat([{role:'system',content:sys},{role:'user',content:usr}],{temperature:0.8,maxTokens:150});
+  } catch(e) { return '📚 该背诵了！今日待复习 '+(context.reviewCount||0)+' 张卡片'; }
 };

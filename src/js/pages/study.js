@@ -1215,21 +1215,22 @@ const StudyPage = {
     const card = Store.getCard(this._cardId);
     if (!card) return;
 
+    // Read AI quiz settings
+    var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
+    var typeRatio = { fill: qs.fill, choice: qs.choice, dictation: qs.dictation, total: qs.count };
+
     // Show loading
-    Utils.showToast('⏳ AI 正在生成题目...', '');
+    Utils.showToast('⏳ AI 正在生成题目('+qs.count+'题)...', '');
     let overlayClosed = false;
     const overlay = Utils.showModal('🎯 AI 智能出题',
-      '<div style="text-align:center;padding:30px;"><p style="font-size:14px;color:var(--text-secondary);">⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:var(--text-hint);margin-top:8px;">这可能需要 5-15 秒</p></div>',
+      '<div style="text-align:center;padding:30px;"><p style="font-size:14px;color:var(--text-secondary);">⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:var(--text-hint);margin-top:8px;">生成 '+qs.count+' 道题(填空/选择/默写)，约需 3-8 秒</p></div>',
       function() { overlayClosed = true; }, '取消');
     this._quizOverlay = overlay;
-    // Ensure close button properly tracks closure
-    const loadingCloseBtn = overlay.querySelector('.modal-close');
-    if (loadingCloseBtn) {
-      loadingCloseBtn.onclick = function() { overlayClosed = true; overlay.remove(); };
-    }
+    var loadingCloseBtn = overlay.querySelector('.modal-close');
+    if (loadingCloseBtn) loadingCloseBtn.onclick = function() { overlayClosed = true; overlay.remove(); };
 
     try {
-      const questions = await Utils.aiGenerateQuiz(card.content, card.title, 5);
+      var questions = await Utils.aiGenerateQuiz(card.content, card.title, qs.count, typeRatio);
       if (overlayClosed || !overlay.parentNode) return;
       this._quizData = questions;
       this._quizIndex = 0;
@@ -1237,16 +1238,11 @@ const StudyPage = {
       this._renderQuizQuestion(overlay);
     } catch(err) {
       if (!overlayClosed && overlay && overlay.parentNode) {
-        const body = overlay.querySelector('.modal-body');
-        if (body) {
-          body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败，请重试') + '</div>';
-        }
-        const footer = overlay.querySelector('.modal-footer');
-        if (footer) {
-          footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
-        }
-        // Make sure close button works
-        const errCloseBtn = overlay.querySelector('.modal-close');
+        var body = overlay.querySelector('.modal-body');
+        if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败') + '</div>';
+        var footer = overlay.querySelector('.modal-footer');
+        if (footer) footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
+        var errCloseBtn = overlay.querySelector('.modal-close');
         if (errCloseBtn) errCloseBtn.onclick = function() { overlay.remove(); };
       }
     }
@@ -1262,18 +1258,27 @@ const StudyPage = {
     const body = overlay.querySelector('.modal-body');
     if (!body) return;
 
-    body.innerHTML =
-      '<div style="margin-bottom:8px;font-size:12px;color:var(--text-hint);">第 ' + (idx + 1) + ' / ' + total + ' 题</div>' +
-      '<div style="font-size:15px;font-weight:600;margin-bottom:16px;line-height:1.6;">' + Utils.escapeHtml(q.question) + '</div>' +
-      '<div class="flex flex-col gap-sm" id="quiz-options">' +
+    var typeLabel = q.type==='fill'?'📝 填空':q.type==='dictation'?'✏️ 默写':'🔤 选择';
+    var questionHtml = '';
+    if (q.type === 'fill') {
+      questionHtml = '<div style="font-size:15px;font-weight:600;margin-bottom:12px;line-height:1.8;">' + Utils.escapeHtml(q.sentence || q.question || '') + '</div>' +
+        (q.hint ? '<div style="font-size:12px;color:var(--text-hint);margin-bottom:8px;">💡 '+Utils.escapeHtml(q.hint)+'</div>' : '') +
+        '<input type="text" class="input" id="quiz-fill-input" placeholder="输入答案" style="width:100%;font-size:14px;padding:10px;">';
+    } else if (q.type === 'dictation') {
+      questionHtml = '<div style="font-size:14px;color:var(--text-hint);margin-bottom:8px;">📝 '+Utils.escapeHtml(q.hint||'请默写以下内容')+'</div>' +
+        (q.context ? '<div style="font-size:12px;background:var(--bg-main);padding:8px;border-radius:4px;margin-bottom:8px;color:var(--text-secondary);">'+Utils.escapeHtml(q.context)+'</div>' : '') +
+        '<textarea class="input" id="quiz-dictation-input" placeholder="在此默写..." style="width:100%;min-height:80px;font-size:14px;resize:vertical;"></textarea>';
+    } else {
+      questionHtml = '<div style="font-size:15px;font-weight:600;margin-bottom:16px;line-height:1.6;">' + Utils.escapeHtml(q.question) + '</div>' +
+        '<div class="flex flex-col gap-sm" id="quiz-options">' +
         (q.options || []).map(function(opt, oi) {
-          var letter = String.fromCharCode(65 + oi); // A, B, C, D
-          return '<div class="quiz-option" data-letter="' + letter + '" style="padding:10px 14px;background:var(--bg-main);border:2px solid var(--border);border-radius:8px;cursor:pointer;font-size:14px;transition:all 0.15s;">' +
-            '<b>' + letter + '.</b> ' + Utils.escapeHtml(opt.substring(2).trim()) +
-          '</div>';
-        }).join('') +
-      '</div>' +
-      '<div id="quiz-feedback" style="margin-top:12px;display:none;"></div>';
+          var letter = String.fromCharCode(65 + oi);
+          return '<div class="quiz-option" data-letter="' + letter + '" style="padding:10px 14px;background:var(--bg-main);border:2px solid var(--border);border-radius:8px;cursor:pointer;font-size:14px;transition:all 0.15s;"><b>' + letter + '.</b> ' + Utils.escapeHtml((opt||'').replace(/^[A-D][.、]\s*/,'')) + '</div>';
+        }).join('') + '</div>';
+    }
+    body.innerHTML =
+      '<div style="margin-bottom:6px;font-size:11px;color:var(--text-hint);">' + typeLabel + ' · 第 ' + (idx+1) + ' / ' + total + ' 题</div>' +
+      questionHtml + '<div id="quiz-feedback" style="margin-top:12px;display:none;"></div>';
 
     // Add hover effects to quiz options
     var self = this;
@@ -1351,9 +1356,26 @@ const StudyPage = {
   },
 
   _handleQuizSubmit(overlay, q, idx) {
+    // For fill/dictation types, get user input
+    if (q.type === 'fill') {
+      var fillInput = overlay.querySelector('#quiz-fill-input');
+      if (fillInput) this._quizAnswers[idx] = fillInput.value.trim();
+    } else if (q.type === 'dictation') {
+      var dictInput = overlay.querySelector('#quiz-dictation-input');
+      if (dictInput) this._quizAnswers[idx] = dictInput.value.trim();
+    }
     var userAnswer = this._quizAnswers[idx];
     if (!userAnswer) return;
-    var isCorrect = userAnswer === q.answer;
+
+    var isCorrect = false;
+    if (q.type === 'fill' || q.type === 'dictation') {
+      // Fuzzy comparison for fill/dictation
+      var normUser = (userAnswer||'').replace(/\s+/g,'').toLowerCase();
+      var normAnswer = (q.answer||'').replace(/\s+/g,'').toLowerCase();
+      isCorrect = normUser === normAnswer || (normUser.length > 1 && normAnswer.indexOf(normUser) >= 0) || (normAnswer.length > 1 && normUser.indexOf(normAnswer) >= 0);
+    } else {
+      isCorrect = userAnswer === q.answer;
+    }
 
     // Show feedback
     var feedbackEl = overlay.querySelector('#quiz-feedback');
@@ -1458,16 +1480,28 @@ const StudyPage = {
     if (footer) {
       footer.innerHTML =
         '<button class="btn btn-secondary" id="quiz-retry-btn">🔄 重新出题</button>' +
-        '<button class="btn btn-primary confirm-btn">关闭</button>';
+        '<button class="btn btn-primary" id="quiz-save-btn" style="background:#07C160;color:white;border:none;">💾 保存记录</button>' +
+        '<button class="btn confirm-btn">关闭</button>';
 
-      // Re-bind confirm to close
-      footer.querySelector('.confirm-btn').addEventListener('click', function() {
-        overlay.remove();
-      });
+      footer.querySelector('.confirm-btn').addEventListener('click', function() { overlay.remove(); });
       var self = this;
-      footer.querySelector('#quiz-retry-btn')?.addEventListener('click', function() {
-        overlay.remove();
-        self._showAIQuiz();
+      footer.querySelector('#quiz-retry-btn')?.addEventListener('click', function() { overlay.remove(); self._showAIQuiz(); });
+      footer.querySelector('#quiz-save-btn')?.addEventListener('click', function() {
+        var card = Store.getCard(self._cardId);
+        Store.saveQuizRecord({
+          id: 'q'+Date.now().toString(36),
+          cardId: self._cardId,
+          cardTitle: card ? card.title : '',
+          createdAt: new Date().toISOString(),
+          questions: self._quizData,
+          userAnswers: self._quizAnswers,
+          score: correctCount,
+          total: total,
+          pct: pct
+        });
+        Utils.showToast('💾 AI出题记录已保存', 'success');
+        var saveBtn = footer.querySelector('#quiz-save-btn');
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '✅ 已保存'; }
       });
     }
 

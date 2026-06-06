@@ -463,9 +463,24 @@ const LibraryPage = {
           <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();LibraryPage.openEdit('${card.id}')" title="${I18n.t('editBlanks')}" style="min-width:70px;">✏️ ${I18n.t('editBlanks')}</button>
           <button class="btn btn-sm" onclick="event.stopPropagation();LibraryPage.openListen('${card.id}')" title="听读" style="min-width:70px;background:var(--bg-hover);color:var(--text-secondary);border:1px solid var(--border);">🎧 听读</button>
           <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();LibraryPage.showStudyEntry('${card.id}')" title="${I18n.t('startStudy')}" style="min-width:70px;">📖 ${I18n.t('startStudy')}</button>
+          <button class="btn btn-sm" onclick="event.stopPropagation();LibraryPage.aiQuizCard('${card.id}')" title="AI出题" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;min-width:70px;">🤖 AI出题</button>
         </div>
       </div>
     `;
+  },
+
+  // V7.2: AI quiz directly from library card
+  async aiQuizCard(cardId) {
+    if (!Utils.isAdvancedMode()) { Utils.showToast('请先在设置中开启高级模式','error'); return; }
+    if (!Utils.isAIConfigured()) { Utils.showToast('请先在设置中配置 AI API Key','error'); return; }
+    var card = Store.getCard(cardId);
+    if (!card) return;
+    // Use StudyPage's quiz system
+    StudyPage._cardId = cardId;
+    StudyPage._quizData = null;
+    StudyPage._quizIndex = 0;
+    StudyPage._quizAnswers = null;
+    await StudyPage._showAIQuiz();
   },
 
   // ---- Batch Export ----

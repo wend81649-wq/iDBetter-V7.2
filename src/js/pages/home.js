@@ -128,7 +128,112 @@ const HomePage = {
       <div class="grid-auto">
         ${recentCardsHtml}
       </div>
+
+      <!-- V7.2: AI Quiz History -->
+      ${this._renderQuizHistory()}
     `;
+  },
+
+  // ===== V7.2: AI Quiz History =====
+  _renderQuizHistory() {
+    var records = Store.getQuizRecords();
+    if (!records || records.length === 0) return '';
+    var html = records.slice(0, 8).map(function(r, i) {
+      var types = (r.questions||[]).reduce(function(a,q){a[q.type||'choice']=(a[q.type||'choice']||0)+1;return a;},{});
+      var typeStr = (types.fill?'📝'+types.fill:'' )+(types.choice?' 🔤'+types.choice:'' )+(types.dictation?' ✏️'+types.dictation:'');
+      return '<div class="card" style="padding:12px;cursor:pointer;border-left:3px solid '+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';margin-bottom:8px;" onclick="HomePage._viewQuizRecord(\''+r.id+'\')">'+
+        '<div style="display:flex;align-items:center;justify-content:space-between;">'+
+          '<div><div style="font-size:13px;font-weight:500;">'+Utils.escapeHtml(r.cardTitle||'未知卡片')+'</div>'+
+          '<div style="font-size:11px;color:var(--text-hint);">'+Utils.formatDate(r.createdAt)+' · '+typeStr+' · '+(r.total||0)+'题</div></div>'+
+          '<div style="text-align:right;"><div style="font-size:16px;font-weight:700;color:'+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';">'+r.score+'/'+r.total+'</div>'+
+          '<div style="font-size:11px;color:var(--text-hint);">'+(r.pct||0)+'%</div></div>'+
+        '</div>'+
+        '<div style="margin-top:6px;display:flex;gap:4px;">'+
+          '<button class="btn btn-text btn-sm" onclick="event.stopPropagation();HomePage._deleteQuizRecord(\''+r.id+'\')" style="font-size:11px;color:#FA5151;">🗑 删除</button>'+
+        '</div>'+
+      '</div>';
+    }).join('');
+
+    var mergeBtn = records.length >= 2 ? '<button class="btn btn-sm" onclick="HomePage._mergeQuizRecords()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-size:12px;">🔄 汇总重新出题</button>' : '';
+
+    return '<div style="margin-top:24px;"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><h3 style="font-size:15px;font-weight:600;">📋 AI 出题记录</h3>'+mergeBtn+'</div>'+
+      html+'</div>';
+  },
+
+  _viewQuizRecord(id) {
+    var r = Store.getQuizRecord(id);
+    if (!r) return;
+    var items = (r.questions||[]).map(function(q,i){
+      var ua = (r.userAnswers||[])[i]||'未答';
+      var isCorrect = q.type==='fill'||q.type==='dictation'
+        ? (ua||'').replace(/\\s+/g,'').toLowerCase() === (q.answer||'').replace(/\\s+/g,'').toLowerCase()
+        : ua === q.answer;
+      return '<div style="padding:8px 12px;margin-bottom:6px;background:var(--bg-main);border-radius:8px;border-left:4px solid '+(isCorrect?'#07C160':'#FA5151')+';font-size:13px;">'+
+        '<div style="font-weight:500;">'+(i+1)+'. '+Utils.escapeHtml((q.type==='fill'?q.sentence:q.type==='dictation'?q.hint:q.question)||'')+'</div>'+
+        '<div style="margin-top:2px;font-size:11px;color:var(--text-hint);">答案: <b style="color:#07C160;">'+Utils.escapeHtml(q.answer||'')+'</b> | 你的: <b style="color:'+(isCorrect?'#07C160':'#FA5151')+';">'+Utils.escapeHtml(ua)+'</b></div>'+
+        (q.explanation?'<div style="font-size:11px;color:var(--text-hint);margin-top:2px;">💡 '+Utils.escapeHtml(q.explanation)+'</div>':'')+
+      '</div>';
+    }).join('');
+    Utils.showModal('📋 出题记录详情',
+      '<div style="margin-bottom:8px;font-size:13px;"><b>'+Utils.escapeHtml(r.cardTitle||'')+'</b> · '+Utils.formatDate(r.createdAt)+' · 得分 '+r.score+'/'+r.total+' ('+(r.pct||0)+'%)</div>'+
+      '<div style="max-height:50vh;overflow-y:auto;">'+items+'</div>',
+      function(){}, '关闭');
+  },
+
+  _deleteQuizRecord(id) {
+    Utils.showModal('确认删除','<p>确定删除这条AI出题记录吗？此操作不可恢复。</p>',function(){
+      Store.deleteQuizRecord(id);
+      App.refresh();
+      Utils.showToast('记录已删除','success');
+    },'确认删除');
+  },
+
+  _mergeQuizRecords() {
+    var records = Store.getQuizRecords();
+    if (records.length < 2) { Utils.showToast('至少需要2条记录才能汇总','error'); return; }
+    var allContent = records.map(function(r){return r.cardTitle+'\\n'+(r.questions||[]).map(function(q){return q.question||q.sentence||q.hint||'';}).join('\\n');}).join('\\n\\n');
+    Utils.showToast('⏳ AI 正在基于'+records.length+'条记录汇总出题...','');
+    var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
+    var self = this;
+    Utils.aiGenerateQuiz(allContent, '汇总出题('+records.length+'条)', qs.count, {fill:qs.fill,choice:qs.choice,dictation:qs.dictation,total:qs.count}).then(function(questions){
+      self._showMergedQuiz(questions);
+    }).catch(function(err){Utils.showToast('❌ '+err.message,'error');});
+  },
+
+  _showMergedQuiz(questions) {
+    var overlay = Utils.showModal('🔄 汇总出题 ('+questions.length+'题)','<div id="merged-quiz-content"></div>',function(){},'关闭');
+    var answers = new Array(questions.length).fill(null);
+    var idx = 0;
+    function renderQ(){
+      if (idx>=questions.length){showResults();return;}
+      var q=questions[idx];var typeLabel=q.type==='fill'?'📝 填空':q.type==='dictation'?'✏️ 默写':'🔤 选择';
+      var body=overlay.querySelector('.modal-body');
+      var qHtml='<div style="font-size:11px;color:var(--text-hint);margin-bottom:6px;">'+typeLabel+' · '+(idx+1)+'/'+questions.length+'</div>';
+      if(q.type==='fill') qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:8px;">'+Utils.escapeHtml(q.sentence||q.question)+'</div>'+(q.hint?'<div style="font-size:12px;color:var(--text-hint);margin-bottom:6px;">💡 '+Utils.escapeHtml(q.hint)+'</div>':'')+'<input type="text" class="input" id="mq-input" placeholder="输入答案" style="width:100%;">';
+      else if(q.type==='dictation') qHtml+='<div style="font-size:13px;color:var(--text-hint);margin-bottom:6px;">📝 '+Utils.escapeHtml(q.hint||'请默写')+'</div>'+(q.context?'<div style="font-size:12px;background:var(--bg-main);padding:6px;border-radius:4px;margin-bottom:6px;">'+Utils.escapeHtml(q.context)+'</div>':'')+'<textarea class="input" id="mq-input" placeholder="在此默写..." style="width:100%;min-height:60px;resize:vertical;"></textarea>';
+      else qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:12px;">'+Utils.escapeHtml(q.question)+'</div><div class="flex flex-col gap-sm" id="mq-options">'+(q.options||[]).map(function(o,oi){return'<div class="mq-opt" data-letter="'+String.fromCharCode(65+oi)+'" style="padding:8px 12px;background:var(--bg-main);border:2px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;">'+Utils.escapeHtml(o)+'</div>';}).join('')+'</div>';
+      if(body)body.innerHTML=qHtml;
+      var footer=overlay.querySelector('.modal-footer');
+      if(footer)footer.innerHTML='<button class="btn btn-secondary" id="mq-prev-btn" '+(idx===0?'disabled':'')+'>◀</button><button class="btn btn-primary" id="mq-next-btn">'+(idx>=questions.length-1?'查看结果':'下一题 ▶')+'</button>';
+      // Bind events
+      if(q.type==='choice'){
+        var opts=body?.querySelector('#mq-options');
+        if(opts)opts.addEventListener('click',function(e){var el=e.target.closest('.mq-opt');if(!el)return;opts.querySelectorAll('.mq-opt').forEach(function(o){o.style.borderColor='var(--border)';});el.style.borderColor='var(--primary)';answers[idx]=el.dataset.letter;});
+      }
+      document.getElementById('mq-next-btn')?.addEventListener('click',function(){
+        if(q.type==='fill'||q.type==='dictation'){var inp=document.getElementById('mq-input');if(inp)answers[idx]=inp.value.trim();}
+        idx++;renderQ();
+      });
+      document.getElementById('mq-prev-btn')?.addEventListener('click',function(){if(idx>0){idx--;renderQ();}});
+    }
+    function showResults(){
+      var correct=0;questions.forEach(function(q,i){var ua=answers[i]||'';var ca=q.answer||'';if(q.type==='choice'){if(ua===ca)correct++;}else{ua=ua.replace(/\\s+/g,'').toLowerCase();ca=ca.replace(/\\s+/g,'').toLowerCase();if(ua===ca||(ua.length>1&&ca.indexOf(ua)>=0))correct++;}});
+      var pct=Math.round(correct/questions.length*100);
+      var body=overlay.querySelector('.modal-body');if(body)body.innerHTML='<div style="text-align:center;padding:16px;"><div style="font-size:48px;margin-bottom:8px;">'+(pct>=80?'🎉':pct>=60?'👍':'📚')+'</div><div style="font-size:24px;font-weight:700;color:#4ade80;">'+pct+'%</div><div style="font-size:14px;color:var(--text-secondary);">'+correct+'/'+questions.length+' 正确</div></div>';
+      var footer=overlay.querySelector('.modal-footer');if(footer)footer.innerHTML='<button class="btn btn-primary confirm-btn">关闭</button>';
+      overlay.querySelector('.confirm-btn')?.addEventListener('click',function(){overlay.remove();});
+    }
+    renderQ();
   },
 
   // ===== Reward UI Rendering (灵动模式) =====
