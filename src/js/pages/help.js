@@ -475,6 +475,52 @@ const HelpPage = {
           </div>
         </div>
 
+        <!-- V7.2: AI Quiz System -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎯 AI 智能出题系统（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+
+            <p style="margin-bottom:12px;"><strong>多题型出题</strong></p>
+            <p style="margin-bottom:16px;">AI 智能出题支持三种题型：📝 填空题（在原文中挖空）、🔤 选择题（4选1）、✏️ 默写题（根据提示写出完整内容）。在设置页「AI 出题设置」中可以调整每次生成的总题数及各题型数量比例。</p>
+
+            <p style="margin-bottom:12px;"><strong>保存与历史记录</strong></p>
+            <p style="margin-bottom:16px;">完成 AI 出题答题后，可以保存记录。首页「AI 出题记录」区域会展示历史保存的题目，包含得分、题型、日期等信息。点击记录可查看每题详情（类似考试模式详情页）。不需要的记录可以一键删除。</p>
+
+            <p style="margin-bottom:12px;"><strong>汇总重新出题</strong></p>
+            <p style="margin-bottom:16px;">在 AI 出题记录区域点击「汇总重新出题」，AI 会将所有已保存题目的内容汇总分析，重新生成一套综合练习题，帮助全面巩固知识点。</p>
+
+            <p style="margin-bottom:12px;"><strong>资料库直接出题</strong></p>
+            <p style="margin-bottom:16px;">资料库每张卡片下方新增「🤖 AI 出题」按钮，无需进入学习页即可直接对卡片内容生成题目。</p>
+
+            <p style="margin-bottom:12px;"><strong>错题针对性出题</strong></p>
+            <p style="margin-bottom:16px;">学习分析页的薄弱点卡片下方新增「🤖 AI 错题出题」按钮。AI 会针对你的薄弱环节生成强化练习题，帮助你精准攻克易错内容。</p>
+
+            <p style="margin-bottom:12px;"><strong>速度优化</strong></p>
+            <p style="margin-bottom:16px;">不同题型并行生成 + 24小时缓存机制，同一卡片不重复调用 API。推荐使用 deepseek-chat 模型，出题速度提升 3-5 倍（约 3-8 秒）。</p>
+
+          </div>
+        </div>
+
+        <!-- V7.2: AI Smart Features -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🧠 AI 智能学习增强（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+
+            <p style="margin-bottom:12px;"><strong>💡 AI 学习建议</strong></p>
+            <p style="margin-bottom:16px;">AI 根据近一周的学习数据（正确率、薄弱点、学习时长）生成个性化学习建议，帮助你发现需要重点关注的领域，优化学习策略。</p>
+
+            <p style="margin-bottom:12px;"><strong>🌟 AI 个性化鼓励</strong></p>
+            <p style="margin-bottom:16px;">完成学习后，AI 根据当次表现生成独一无二的鼓励语，比预设的随机句子更贴心、更有针对性。</p>
+
+            <p style="margin-bottom:12px;"><strong>📈 AI 遗忘预测</strong></p>
+            <p style="margin-bottom:16px;">结合 FSRS 算法和用户学习历史，AI 预测卡片遗忘临界点，提醒你在遗忘前及时复习，提高记忆效率。</p>
+
+            <p style="margin-bottom:12px;"><strong>🔔 AI 智能提醒</strong></p>
+            <p style="margin-bottom:16px;">学习提醒和间隔提醒可由 AI 动态生成消息内容，根据当前学习状态（待复习数、已学时长、连续天数）定制个性化提醒文案。</p>
+
+          </div>
+        </div>
+
         <!-- V7.2: Voice Follow-Read Scoring -->
         <div class="card mb-md">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎤 语音跟读评分（V7.2 新增）</h3>
