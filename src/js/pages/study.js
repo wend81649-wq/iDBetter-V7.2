@@ -218,14 +218,16 @@ const StudyPage = {
             <div id="study-text-container" style="white-space:pre-wrap;word-break:break-word;padding:24px;${styleStr}">${html || '<span style="color:var(--text-hint);">' + I18n.t('emptyContent') + '</span>'}</div>
           </div>
         </div>
-        <div style="flex-shrink:0;border-top:1px solid var(--border-light);padding:10px 16px;background:var(--bg-main);display:flex;align-items:center;justify-content:center;gap:12px;">
+        <!-- V7.2: Redesigned bottom bar — reveal button most prominent -->
+        <div style="flex-shrink:0;border-top:1px solid var(--border-light);padding:12px 16px;background:var(--bg-main);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm" id="btn-prev-blank" ${sortedBlanks.length === 0 || this._currentBlankIndex <= 0 ? 'disabled' : ''}>◀ ${I18n.t('prevBlank')}</button>
-          <span style="font-size:13px;color:var(--text-secondary);" id="blank-progress">${sortedBlanks.length > 0 ? (this._currentBlankIndex >= 0 ? `${this._currentBlankIndex + 1} / ${sortedBlanks.length}` : `${I18n.t('totalBlanksInfo')} ${sortedBlanks.length} ${I18n.t('unitBlanks')}`) : I18n.t('noBlanks')}</span>
+          <span style="font-size:13px;color:var(--text-secondary);min-width:60px;text-align:center;" id="blank-progress">${sortedBlanks.length > 0 ? (this._currentBlankIndex >= 0 ? `${this._currentBlankIndex + 1} / ${sortedBlanks.length}` : `${I18n.t('totalBlanksInfo')} ${sortedBlanks.length} ${I18n.t('unitBlanks')}`) : I18n.t('noBlanks')}</span>
           <input type="number" id="blank-jump-input" min="1" max="${sortedBlanks.length}" placeholder="#"
                  style="width:44px;font-size:12px;text-align:center;padding:3px 4px;"
                  class="input input-number" title="${I18n.t('jumpInputHint')}">
           <button class="btn btn-secondary btn-sm" id="btn-next-blank" ${sortedBlanks.length === 0 || this._currentBlankIndex >= sortedBlanks.length - 1 ? 'disabled' : ''}>${I18n.t('nextBlank')} ▶</button>
-          <button class="btn btn-primary btn-sm" id="btn-reveal-current">🔍 ${I18n.t('toggleAnswer')}</button>
+          <!-- V7.2: Prominent reveal answer button -->
+          <button class="btn" id="btn-reveal-current" style="background:var(--primary);color:white;border:none;font-size:15px;font-weight:600;padding:8px 24px;border-radius:var(--radius-md);box-shadow:0 2px 8px rgba(7,193,96,0.3);min-width:120px;">👁 ${I18n.t('toggleAnswer')}</button>
           ${this._mode === 'dictation' ? `<button class="btn btn-sm" id="btn-toggle-navmode" style="background:var(--bg-hover);color:var(--text-secondary);border:1px solid var(--border);" title="${this._navMode === 'single' ? I18n.t('singleModeDesc') : I18n.t('autoModeDesc')}">${this._navMode === 'single' ? '↺ ' + I18n.t('navModeSingle') : '⏩ ' + I18n.t('navModeAuto')}</button>` : ''}
           <button class="btn btn-sm" id="btn-submit-session" style="background:#07C160;color:white;border:none;">✅ ${I18n.t('completeSubmit')}</button>
         </div>
@@ -678,7 +680,10 @@ const StudyPage = {
       const userAnswer = inputEl.value.trim();
       if (!userAnswer) return;
 
-      const isCorrect = Utils.compareAnswer(userAnswer, answerText);
+      // V7.2: Enhanced comparison with confusion character detection
+      const cmpResult = Utils.compareAnswerWithFeedback(userAnswer, answerText);
+      const isCorrect = cmpResult.isCorrect;
+      const isFuzzy = cmpResult.fuzzyCorrect || false;
       await window.electronAPI.submitAnswer({
         cardId: this._cardId,
         blankIndex: unsortedIdx,
@@ -759,11 +764,20 @@ const StudyPage = {
         Utils.onWrongAnswer();
         // V7: track wrong answer for Enter jump feature
         StudyPage._wrongAnswerIndices.add(sortedIdx);
-        // Wrong answer: show struck-through user answer + bold correct answer, with retry
-        resultSpan.style.cssText = 'padding:2px 6px;border-radius:4px;cursor:pointer;';
-        resultSpan.style.color = '#FA5151';
-        resultSpan.style.background = 'rgba(250,81,81,0.1)';
-        resultSpan.innerHTML = `✗ <span style="text-decoration:line-through;color:#999;">${Utils.escapeHtml(userAnswer)}</span> <strong>${Utils.escapeHtml(answerText)}</strong>`;
+        // V7.2: Enhanced display for fuzzy (confusion character) vs hard mismatch
+        if (isFuzzy && cmpResult.hint) {
+          // Fuzzy match: show confusion hint in orange/yellow
+          resultSpan.style.cssText = 'padding:2px 6px;border-radius:4px;cursor:pointer;';
+          resultSpan.style.color = '#E67E22';
+          resultSpan.style.background = 'rgba(230,126,34,0.1)';
+          resultSpan.innerHTML = `⚠ <span style="text-decoration:line-through;color:#999;">${Utils.escapeHtml(userAnswer)}</span> <strong>${Utils.escapeHtml(answerText)}</strong><br><span style="font-size:11px;color:#E67E22;">💡 ${Utils.escapeHtml(cmpResult.hint)}</span>`;
+        } else {
+          // Hard mismatch
+          resultSpan.style.cssText = 'padding:2px 6px;border-radius:4px;cursor:pointer;';
+          resultSpan.style.color = '#FA5151';
+          resultSpan.style.background = 'rgba(250,81,81,0.1)';
+          resultSpan.innerHTML = `✗ <span style="text-decoration:line-through;color:#999;">${Utils.escapeHtml(userAnswer)}</span> <strong>${Utils.escapeHtml(answerText)}</strong>`;
+        }
 
         resultSpan.addEventListener('click', function retryHandler(e) {
           e.stopPropagation();

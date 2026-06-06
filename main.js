@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, dialog, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, dialog, Notification, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -48,6 +48,7 @@ let mainWindow = null;
 let fullscreenStudyWindow = null;
 let reminderTimer = null;
 let lastReminderMinute = -1;
+let tray = null; // V7.2: System tray
 let userDataPath = ''; // initialized in app.whenReady()
 
 function initDataPath() {
@@ -454,6 +455,55 @@ function stopTaskbarFlash() {
 
 // ===================== Window Management =====================
 
+// V7.2: Create system tray icon
+function createTray() {
+  if (tray) return;
+
+  // Use the app icon, fall back to a simple 16x16 generated icon
+  const iconPath = path.join(__dirname, 'build', 'iconbook.ico');
+  let trayIcon;
+  try {
+    trayIcon = nativeImage.createFromPath(iconPath);
+    trayIcon = trayIcon.resize({ width: 16, height: 16 });
+  } catch (e) {
+    // Fallback: create a simple green icon
+    trayIcon = nativeImage.createEmpty();
+  }
+
+  tray = new Tray(trayIcon);
+  tray.setToolTip('iDBetter');
+
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: '显示窗口',
+      click: () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
+    },
+    { type: 'separator' },
+    {
+      label: '退出 iDBetter',
+      click: () => {
+        app.isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+
+  tray.setContextMenu(contextMenu);
+
+  // Double-click tray icon to show window
+  tray.on('double-click', () => {
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -499,6 +549,19 @@ function createWindow() {
 
   mainWindow.on('leave-full-screen', () => {
     mainWindow.webContents.send('fullscreen-changed', false);
+  });
+
+  // V7.2: Close to tray instead of quitting
+  mainWindow.on('close', (event) => {
+    if (tray && !app.isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+      // Show tray balloon on first minimize
+      tray.displayBalloon({
+        title: 'iDBetter',
+        content: '应用已最小化到系统托盘，右键托盘图标可退出'
+      });
+    }
   });
 
   mainWindow.on('closed', () => {
@@ -1151,6 +1214,7 @@ app.whenReady().then(() => {
   setupIPC();
   const autoImportCount = autoImportCards();
   createWindow();
+  createTray(); // V7.2: Create system tray
   startReminderChecker();
 
   // Notify about auto-import after window is ready
@@ -1166,12 +1230,24 @@ app.whenReady().then(() => {
   }
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    // V7.2: If window exists but is hidden (tray mode), show it
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
+      createTray();
     }
   });
 });
 
+// V7.2: Track quit state for tray close-vs-quit distinction
+app.isQuitting = false;
+app.on('before-quit', () => {
+  app.isQuitting = true;
+});
+
+// V7.2: Don't quit when all windows are closed (keep running in tray)
 app.on('window-all-closed', () => {
-  app.quit();
+  // Don't quit — app stays in system tray
 });

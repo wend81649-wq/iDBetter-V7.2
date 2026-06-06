@@ -54,6 +54,10 @@ const App = {
     if (localStorage.getItem('dynamicMode') === '1') {
       document.body.classList.add('dynamic-mode');
     }
+    // V7.2: Restore advanced mode
+    if (localStorage.getItem('advancedMode') === '1') {
+      document.body.classList.add('advanced-mode');
+    }
     await this.checkLogin();
   },
 
@@ -349,6 +353,7 @@ const App = {
     this.navigateTo('home');
     this.updateStoragePath();
     this.updateWeakpointsBadge();
+    this.updateStatusBar(); // V7.2
     this.updateAlwaysOnTopBtn();
   },
 
@@ -685,6 +690,16 @@ const App = {
     }
   },
 
+  // V7.2: Update sidebar status bar with review/today counts
+  updateStatusBar() {
+    const reviewCount = Store.getReviewCount();
+    const todayCount = Store.getTodayCompletedCount();
+    const reviewEl = document.getElementById('status-review-count');
+    const todayEl = document.getElementById('status-today-count');
+    if (reviewEl) reviewEl.innerHTML = '📝 待复习 <b style="color:#FA5151;">' + reviewCount + '</b>';
+    if (todayEl) todayEl.innerHTML = '✅ 今日 <b style="color:#07C160;">' + todayCount + '</b>';
+  },
+
   async updateAlwaysOnTopBtn() {
     const btn = document.getElementById('titlebar-pin-btn');
     if (btn) {
@@ -801,6 +816,7 @@ const App = {
     if (this._currentUsername) {
       this.navigateTo(this.currentPage);
       this.updateWeakpointsBadge();
+      this.updateStatusBar(); // V7.2
       I18n.updateSidebar();
     }
   }

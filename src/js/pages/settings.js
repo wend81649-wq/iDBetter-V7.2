@@ -269,6 +269,23 @@ const SettingsPage = {
           </div>
         </div>
 
+        <!-- V7.2: Advanced Mode -->
+        <div class="card mb-md">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;">
+            <div>
+              <div style="font-size:14px;font-weight:500;">🔬 高级模式</div>
+              <div style="font-size:12px;color:var(--text-hint);">开启后可使用 AI 助手、语音跟读评分等实验性功能</div>
+            </div>
+            <label class="toggle-switch" style="flex-shrink:0;">
+              <input type="checkbox" id="setting-advanced-mode" onchange="SettingsPage.toggleAdvancedMode(this.checked)" ${Utils.isAdvancedMode()?'checked':''}>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div id="advanced-mode-note" style="display:${Utils.isAdvancedMode()?'':'none'};font-size:12px;color:var(--text-hint);padding:8px 0;border-top:1px solid var(--border-light);">
+            ⚠️ AI 功能需要联网并使用你自己的 API 额度。API Key 仅保存在本地，不会上传到任何服务器。
+          </div>
+        </div>
+
         <!-- V7: Exam Mode Settings -->
         <div class="card mb-md">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">📝 ${I18n.t('examSettings')}</h3>
@@ -923,6 +940,14 @@ const SettingsPage = {
   },
   toggleDynamicSound(enabled) {
     localStorage.setItem('dynamicSound', enabled ? '1' : '0');
+  },
+
+  // ---- V7.2: Advanced Mode ----
+  toggleAdvancedMode(enabled) {
+    Utils.setAdvancedMode(enabled);
+    const noteEl = document.getElementById('advanced-mode-note');
+    if (noteEl) noteEl.style.display = enabled ? '' : 'none';
+    Utils.showToast(enabled ? '🔬 高级模式已开启 — AI 助手等功能已启用' : '高级模式已关闭', 'success');
   },
 
   // ---- UI Custom Colors ----

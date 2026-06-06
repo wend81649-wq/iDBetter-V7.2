@@ -53,6 +53,88 @@ const Utils = {
       .toLowerCase();
   },
 
+  // V7.2: Common Chinese character confusion dictionary
+  _confusionDict: {
+    '在': '再', '再': '在',
+    '的': '得', '得': '的',
+    '地': '的',
+    '做': '作', '作': '做',
+    '哪': '那', '那': '哪',
+    '他': '她', '她': '他',
+    '它': '他',
+    '象': '像', '像': '象',
+    '长': '常', '常': '长',
+    '须': '需', '需': '须',
+    '厉': '励', '励': '厉',
+    '了': '啦', '啦': '了',
+    '吗': '嘛', '嘛': '吗',
+    '吧': '罢', '罢': '吧',
+    '记': '纪', '纪': '记',
+    '道': '到', '到': '道',
+    '坐': '座', '座': '坐',
+    '已': '以', '以': '已',
+    '既': '即', '即': '既',
+    '分': '份', '份': '分',
+    '查': '察', '察': '查',
+    '带': '戴', '戴': '带',
+    '决': '绝', '绝': '决',
+    '克': '刻', '刻': '克',
+    '连': '联', '联': '连',
+  },
+
+  // V7.2: Check if two Chinese characters are common confusions
+  _checkConfusion(a, b) {
+    return this._confusionDict[a] === b || this._confusionDict[b] === a;
+  },
+
+  // V7.2: Compare with detailed feedback
+  compareAnswerWithFeedback(input, expected) {
+    const normInput = this.normalizeAnswer(input);
+    const normExpected = this.normalizeAnswer(expected);
+
+    // Exact match
+    if (normInput === normExpected) {
+      return { isCorrect: true, feedback: 'correct' };
+    }
+
+    // If lengths differ significantly, it's a mismatch
+    if (Math.abs(normInput.length - normExpected.length) > 1) {
+      return { isCorrect: false, feedback: 'mismatch' };
+    }
+
+    // Check character by character for confusion pairs
+    const maxLen = Math.max(normInput.length, normExpected.length);
+    let confusionFound = null;
+
+    for (let i = 0; i < maxLen; i++) {
+      const ic = normInput[i] || '';
+      const ec = normExpected[i] || '';
+      if (ic === ec) continue;
+
+      // Check if it's a known confusion pair
+      if (this._checkConfusion(ic, ec)) {
+        confusionFound = { inputChar: ic, expectedChar: ec };
+      } else {
+        // Not a confusion pair — real mismatch
+        return { isCorrect: false, feedback: 'mismatch' };
+      }
+    }
+
+    // All differences are confusion pairs
+    if (confusionFound) {
+      return {
+        isCorrect: false,
+        fuzzyCorrect: true,
+        feedback: 'confusion',
+        inputChar: confusionFound.inputChar,
+        expectedChar: confusionFound.expectedChar,
+        hint: `注意区分「${confusionFound.expectedChar}」和「${confusionFound.inputChar}」`
+      };
+    }
+
+    return { isCorrect: false, feedback: 'mismatch' };
+  },
+
   compareAnswer(input, expected) {
     const a = this.normalizeAnswer(input);
     const b = this.normalizeAnswer(expected);
@@ -240,6 +322,17 @@ document.addEventListener('click', () => {
 
 // ---- Dynamic Mode Helpers ----
 Utils.isDynamicMode = () => document.body.classList.contains('dynamic-mode');
+
+// ---- Advanced Mode Helpers (V7.2) ----
+Utils.isAdvancedMode = () => localStorage.getItem('advancedMode') === '1';
+Utils.setAdvancedMode = (enabled) => {
+  localStorage.setItem('advancedMode', enabled ? '1' : '0');
+  if (enabled) {
+    document.body.classList.add('advanced-mode');
+  } else {
+    document.body.classList.remove('advanced-mode');
+  }
+};
 
 Utils.getDailyGreeting = () => {
   const h = new Date().getHours();

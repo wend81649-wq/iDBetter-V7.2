@@ -57,6 +57,15 @@
             <div style="font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="sidebar-username-display"></div>
           </div>
         </div>
+        <!-- V7.2: Status bar with review/today counts -->
+        <div id="sidebar-status-bar" style="display:flex;gap:6px;margin-bottom:6px;">
+          <div style="flex:1;background:rgba(250,81,81,0.12);border-radius:6px;padding:4px 6px;text-align:center;font-size:11px;color:var(--text-secondary);" id="status-review-count" title="待复习卡片数">
+            📝 待复习 <b style="color:#FA5151;">0</b>
+          </div>
+          <div style="flex:1;background:rgba(7,193,96,0.12);border-radius:6px;padding:4px 6px;text-align:center;font-size:11px;color:var(--text-secondary);" id="status-today-count" title="今日已完成卡片数">
+            ✅ 今日 <b style="color:#07C160;">0</b>
+          </div>
+        </div>
         <div style="display:flex;gap:4px;">
           <button class="btn btn-text btn-sm" id="sidebar-switch-account" onclick="App.switchAccount()" style="flex:1;font-size:11px;">切换账号</button>
           <button class="btn btn-text btn-sm" id="sidebar-logout" onclick="App.logout()" style="font-size:11px;color:var(--text-hint);" title="退出登录">🚪</button>
