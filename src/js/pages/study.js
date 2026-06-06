@@ -208,6 +208,7 @@ const StudyPage = {
         <div style="display:flex;gap:8px;">
           <button class="btn btn-secondary btn-sm" id="btn-fullscreen-study">📺 ${I18n.t('fullscreen')}${modeLabel}</button>
           <button class="btn btn-accent btn-sm" id="btn-listen-mode" style="background:#FFC107;color:#333;border:none;font-weight:600;">🎧 ${I18n.t('listenMode')}</button>
+          <button class="btn btn-sm" id="btn-voice-score" style="background:linear-gradient(135deg,#FFC107,#FF9800);color:white;border:none;font-weight:600;">🎤 跟读评分</button>
           <button class="btn btn-secondary btn-sm" id="btn-toggle-all">${this._showAll ? I18n.t('hideAnswer') : I18n.t('showAnswer')}</button>
           <button class="btn btn-secondary btn-sm" id="btn-reset">${I18n.t('restart')}</button>
         </div>
@@ -372,6 +373,11 @@ const StudyPage = {
     // Listen mode - open embedded overlay
     document.getElementById('btn-listen-mode')?.addEventListener('click', () => {
       ListenMode.open({ cardId: card.id, title: card.title, content: card.content });
+    });
+
+    // V7.2: Voice follow-read scoring — open ListenMode with follow mode
+    document.getElementById('btn-voice-score')?.addEventListener('click', () => {
+      ListenMode.open({ cardId: card.id, title: card.title, content: card.content, voiceScoreMode: true });
     });
 
     // Nav mode toggle (dictation only: single vs auto advance)

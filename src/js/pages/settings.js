@@ -388,6 +388,32 @@ const SettingsPage = {
           </div>
         </div>
 
+        <!-- V7.2: Daily Learning Goals -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎯 每日学习目标</h3>
+          <p style="font-size:12px;color:var(--text-hint);margin-bottom:12px;">设置每日学习目标，首页将追踪进度并在达成时庆祝</p>
+          ${(() => {
+            const goals = (() => { try { return JSON.parse(localStorage.getItem('dailyGoals') || '{"cards":10,"minutes":15,"enabled":true}'); } catch(e) { return {cards:10,minutes:15,enabled:true}; } })();
+            return `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-light);">
+              <span style="font-size:13px;color:var(--text-secondary);">启用目标追踪</span>
+              <label class="toggle-switch" style="flex-shrink:0;">
+                <input type="checkbox" id="setting-goal-enabled" onchange="SettingsPage.saveDailyGoals()" ${goals.enabled ? 'checked' : ''}>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-light);">
+              <span style="font-size:13px;color:var(--text-secondary);">📝 每日复习卡片数</span>
+              <input type="number" class="input input-number" id="setting-goal-cards" min="1" max="200" value="${goals.cards || 10}" onchange="SettingsPage.saveDailyGoals()" style="width:70px;text-align:center;">
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;">
+              <span style="font-size:13px;color:var(--text-secondary);">⏱️ 每日学习时长（分钟）</span>
+              <input type="number" class="input input-number" id="setting-goal-minutes" min="1" max="480" value="${goals.minutes || 15}" onchange="SettingsPage.saveDailyGoals()" style="width:70px;text-align:center;">
+            </div>
+            `;
+          })()}
+        </div>
+
         <!-- V7.2: Keyboard Shortcuts -->
         <div class="card mb-md">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">⌨️ 快捷键设置</h3>
@@ -1224,6 +1250,15 @@ const SettingsPage = {
     if (toggle) {
       toggle.checked = localStorage.getItem('floatWindowEnabled') === '1';
     }
+  },
+
+  // ---- V7.2: Daily Learning Goals ----
+  saveDailyGoals() {
+    const enabled = document.getElementById('setting-goal-enabled')?.checked !== false;
+    const cards = parseInt(document.getElementById('setting-goal-cards')?.value) || 10;
+    const minutes = parseInt(document.getElementById('setting-goal-minutes')?.value) || 15;
+    localStorage.setItem('dailyGoals', JSON.stringify({ enabled, cards: Math.max(1, cards), minutes: Math.max(1, minutes) }));
+    Utils.showToast('🎯 每日目标已保存', 'success');
   },
 
   // V7: Exam time limit settings

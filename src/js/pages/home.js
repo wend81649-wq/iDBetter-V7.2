@@ -3,6 +3,7 @@
  */
 const HomePage = {
   render() {
+    this.checkGoalCelebration();
     const totalCards = Store.getTotalCards();
     const todayCompleted = Store.getTodayCompletedCount();
     const reviewCount = Store.getReviewCount();
@@ -95,6 +96,9 @@ const HomePage = {
           <div>📊 ${I18n.t('totalStudy')}: <b style="color:var(--primary);">${Utils.formatStudyTime(totalStudySeconds)}</b></div>
         </div>
       </div>
+
+      <!-- V7.2: 每日目标进度 -->
+      ${this._renderDailyGoals(todayCompleted, totalCards, todayStudySeconds)}
 
       <!-- 奖励系统（灵动模式） -->
       ${rewardHtml}
@@ -330,5 +334,74 @@ const HomePage = {
     } else {
       this.continueStudy();
     }
-  }
+  },
+
+  // ========== V7.2: Daily Learning Goals ==========
+  _getDailyGoals() {
+    try {
+      return JSON.parse(localStorage.getItem('dailyGoals') || '{"cards":10,"minutes":15,"enabled":true}');
+    } catch(e) { return { cards: 10, minutes: 15, enabled: true }; }
+  },
+
+  _renderDailyGoals(todayCompleted, totalCards, todaySeconds) {
+    const goals = this._getDailyGoals();
+    if (!goals.enabled) return '';
+
+    const cardsPct = goals.cards > 0 ? Math.min(100, Math.round((todayCompleted / goals.cards) * 100)) : 100;
+    const minutesPct = goals.minutes > 0 ? Math.min(100, Math.round((todaySeconds / 60 / goals.minutes) * 100)) : 100;
+    const cardsDone = todayCompleted >= goals.cards;
+    const minutesDone = (todaySeconds / 60) >= goals.minutes;
+    const allDone = (goals.cards > 0 || goals.minutes > 0) && cardsDone && minutesDone;
+
+    // V7.2: Celebration trigger when all goals met
+    if (allDone && !this._goalCelebrated && Utils.isDynamicMode()) {
+      this._goalCelebrated = true;
+      setTimeout(() => {
+        Utils.showConfetti(15);
+        Utils.playCompleteSound();
+        Utils.showToast('🎯 今日目标全部达成！太棒了！', 'success');
+      }, 500);
+    }
+
+    return `
+      <div class="card mb-md" style="border-left:4px solid var(--primary);">
+        <div style="font-size:14px;font-weight:600;margin-bottom:10px;">🎯 今日目标</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;">
+          ${goals.cards > 0 ? `
+          <div style="flex:1;min-width:120px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+              <span>📝 复习卡片</span>
+              <b style="color:${cardsDone ? '#07C160' : 'var(--primary)'};">${todayCompleted}/${goals.cards}</b>
+            </div>
+            <div style="height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden;">
+              <div style="height:100%;background:${cardsDone ? '#07C160' : 'var(--primary)'};border-radius:3px;transition:width 0.3s;width:${cardsPct}%;"></div>
+            </div>
+          </div>
+          ` : ''}
+          ${goals.minutes > 0 ? `
+          <div style="flex:1;min-width:120px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+              <span>⏱️ 学习时长</span>
+              <b style="color:${minutesDone ? '#07C160' : 'var(--primary)'};">${Math.floor(todaySeconds / 60)}/${goals.minutes}分钟</b>
+            </div>
+            <div style="height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden;">
+              <div style="height:100%;background:${minutesDone ? '#07C160' : 'var(--primary)'};border-radius:3px;transition:width 0.3s;width:${minutesPct}%;"></div>
+            </div>
+          </div>
+          ` : ''}
+        </div>
+        ${allDone ? '<div style="margin-top:8px;font-size:12px;color:#07C160;font-weight:600;">🏆 今日目标全部达成！</div>' : ''}
+      </div>`;
+  },
+
+  // Reset goal celebration flag daily
+  _goalCelebrated: false,
+  _goalDate: null,
+  checkGoalCelebration() {
+    const today = new Date().toISOString().split('T')[0];
+    if (this._goalDate !== today) {
+      this._goalCelebrated = false;
+      this._goalDate = today;
+    }
+  },
 };

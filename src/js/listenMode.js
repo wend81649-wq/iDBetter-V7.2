@@ -18,10 +18,21 @@ const ListenMode = {
   themeBg: null, themeTextColor: null,
 
   // ---- Open / Close ----
+  voiceScoreMode: false,
+  voiceScores: [],
+
   open(cardData) {
     this.reset();
     this.card = cardData;
+    this.voiceScoreMode = cardData.voiceScoreMode || false;
+    this.voiceScores = [];
     this.loadPrefs();
+    // V7.2: Voice score mode -> auto-enable follow mode
+    if (this.voiceScoreMode) {
+      this.followMode = true;
+      this.followSubMode = 'lineByLine';
+      this.triggerMode = 'auto';
+    }
     this.loadTheme();
     this.splitSentences();
     this.renderOverlay();
@@ -29,6 +40,10 @@ const ListenMode = {
     this.updateThemeUI();
     this.updateUI();
     this.renderSentences();
+    // V7.2: In voice score mode, auto-start playing
+    if (this.voiceScoreMode) {
+      setTimeout(() => this.play(), 500);
+    }
   },
 
   close() {
@@ -512,9 +527,58 @@ const ListenMode = {
     if(ca)ca.style.display='';
     const mc=expected.split('').filter((ch,i)=>ch===recognized[i]).length;
     const acc=expected.length>0?Math.round(mc/expected.length*100):100;
-    this.setStatus(`识别完成 - 准确率: ${acc}%`);
+    var star = acc >= 95 ? '⭐⭐⭐' : acc >= 80 ? '⭐⭐' : acc >= 60 ? '⭐' : '💪';
+    this.setStatus('识别完成 - 准确率: ' + acc + '% ' + star);
+
+    // V7.2: Track scores for voice score mode
+    if (this.voiceScoreMode) {
+      this.voiceScores.push({ text: this.currentExpectedText, accuracy: acc });
+    }
+
     this.isWaitingForFollow=false;this.updateFollowUI();
-    setTimeout(()=>{if(!this.isWaitingForFollow&&this.isPlaying)this.advanceAndPlay();},2000);
+    setTimeout(()=>{
+      if(!this.isWaitingForFollow&&this.isPlaying){
+        // V7.2: Check if all sentences done in voice score mode
+        if (this.voiceScoreMode && this.currentIndex >= this.sentences.length - 1) {
+          this._showVoiceScoreSummary();
+        } else {
+          this.advanceAndPlay();
+        }
+      }
+    },2000);
+  },
+
+  // V7.2: Show voice scoring summary
+  _showVoiceScoreSummary() {
+    this.stop();
+    var scores = this.voiceScores;
+    if (scores.length === 0) return;
+    var total = 0;
+    for (var i = 0; i < scores.length; i++) total += scores[i].accuracy;
+    var avg = Math.round(total / scores.length);
+    var star = avg >= 95 ? '🌟🌟🌟' : avg >= 80 ? '🌟🌟' : avg >= 60 ? '🌟' : '💪';
+    var grade = avg >= 95 ? '完美发音！' : avg >= 80 ? '发音良好！' : avg >= 60 ? '继续加油！' : '多加练习！';
+
+    var detailHtml = scores.map(function(s, i) {
+      var sStar = s.accuracy >= 95 ? '⭐⭐⭐' : s.accuracy >= 80 ? '⭐⭐' : s.accuracy >= 60 ? '⭐' : '';
+      return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.08);font-size:12px;">' +
+        '<span style="color:#888;">#' + (i + 1) + '</span> ' +
+        '<span>' + ListenMode.esc(s.text).substring(0, 50) + (s.text.length > 50 ? '...' : '') + '</span>' +
+        '<b style="float:right;color:' + (s.accuracy >= 80 ? '#4ade80' : s.accuracy >= 60 ? '#FFC107' : '#FA5151') + ';">' + s.accuracy + '% ' + sStar + '</b>' +
+      '</div>';
+    }).join('');
+
+    Utils.showModal('🎤 跟读评分结果',
+      '<div style="text-align:center;padding:8px 0;">' +
+        '<div style="font-size:48px;margin-bottom:8px;">' + star + '</div>' +
+        '<div style="font-size:28px;font-weight:700;color:#4ade80;">' + avg + '%</div>' +
+        '<div style="font-size:16px;color:#ccc;margin-bottom:16px;">' + grade + '</div>' +
+        '<div style="text-align:left;max-height:35vh;overflow-y:auto;margin-bottom:8px;">' + detailHtml + '</div>' +
+        '<div style="font-size:12px;color:#888;">共 ' + scores.length + ' 句，平均准确率 ' + avg + '%</div>' +
+      '</div>',
+      function() {}, '关闭');
+    this.voiceScoreMode = false;
+    this.voiceScores = [];
   },
 
   normalizeForCompare(text){return text.replace(/[，。！？、；：""''（）\s,\.!\?;:'"\(\)\[\]]/g,'').toLowerCase().trim();},

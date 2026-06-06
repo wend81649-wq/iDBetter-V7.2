@@ -451,6 +451,38 @@ const HelpPage = {
           </div>
         </div>
 
+        <!-- V7.2: Tags System -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🏷️ 标签系统（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">编辑器页面新增标签输入框，输入逗号分隔的标签即可为卡片添加标签（如：圣经、人物、旧约）。资料库页面支持按标签筛选卡片，点击标签即可过滤显示对应卡片。标签会显示在每张卡片的详情中，方便分类管理。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Daily Goals -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎯 每日学习目标（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">在设置页可设定每日复习卡片数目标和学习时长目标。首页会显示两个进度条实时追踪今日完成情况。当全部目标达成后，会有撒花🎉和提示音庆祝。每日目标会自动重置，帮助你养成持续学习的习惯。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Markdown Editing -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">📝 Markdown 编辑（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">编辑器底部工具栏新增「MD」按钮，点击可切换 Markdown 渲染预览模式。支持标题（# ## ###）、粗体（**文字**）、斜体（*文字*）、行内代码（`代码`）、代码块、列表、引用等基础 Markdown 语法。卡片内容在编辑和学习时均可渲染 Markdown 格式，让排版更清晰美观。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Voice Follow-Read Scoring -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎤 语音跟读评分（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">学习页面新增「🎤 跟读评分」按钮。点击后系统会逐句朗读卡片内容，你需要跟读每句话。语音识别会比对你的发音与原文的匹配度，逐句给出准确率评分（⭐）。完成所有句子后，系统会展示总体评分和每句详情，帮助你精准提升语言发音。</p>
+          </div>
+        </div>
+
         <!-- FAQ -->
         <div class="card">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">${I18n.t('helpFAQ')}</h3>

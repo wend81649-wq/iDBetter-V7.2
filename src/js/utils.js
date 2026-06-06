@@ -834,6 +834,69 @@ Utils.fsrsGetStats = function(cards) {
   };
 };
 
+// ==================== V7.2: Markdown Renderer ====================
+// Basic Markdown-to-HTML converter for card content rendering
+Utils.renderMarkdown = function(text) {
+  if (!text) return '';
+  // Escape HTML first (except what we generate)
+  var html = Utils.escapeHtml(text);
+
+  // Code blocks (```...```) — must process before inline
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, function(m, lang, code) {
+    return '<pre style="background:var(--bg-hover);padding:12px;border-radius:6px;overflow-x:auto;font-size:13px;line-height:1.5;"><code>' + code.trim() + '</code></pre>';
+  });
+
+  // Inline code (`...`)
+  html = html.replace(/`([^`]+)`/g, '<code style="background:var(--bg-hover);padding:1px 6px;border-radius:3px;font-family:Consolas,monospace;font-size:0.9em;">$1</code>');
+
+  // Bold (**...** or __...__)
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+
+  // Italic (*...* or _..._)
+  html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  html = html.replace(/_([^_]+)_/g, '<em>$1</em>');
+
+  // Headings (line-start)
+  html = html.replace(/^### (.+)$/gm, '<h4 style="font-size:15px;font-weight:600;margin:12px 0 6px;">$1</h4>');
+  html = html.replace(/^## (.+)$/gm, '<h3 style="font-size:17px;font-weight:600;margin:16px 0 8px;">$1</h3>');
+  html = html.replace(/^# (.+)$/gm, '<h2 style="font-size:20px;font-weight:700;margin:20px 0 10px;border-bottom:2px solid var(--border-light);padding-bottom:4px;">$1</h2>');
+
+  // Unordered list items
+  html = html.replace(/^[\-\*] (.+)$/gm, '<li style="margin-left:20px;">$1</li>');
+
+  // Ordered list items
+  html = html.replace(/^\d+\. (.+)$/gm, '<li style="margin-left:20px;">$1</li>');
+
+  // Horizontal rule
+  html = html.replace(/^[-*_]{3,}$/gm, '<hr style="border:none;border-top:1px solid var(--border-light);margin:16px 0;">');
+
+  // Blockquote
+  html = html.replace(/^&gt; (.+)$/gm, '<blockquote style="border-left:3px solid var(--primary);padding:4px 12px;margin:8px 0;color:var(--text-secondary);background:var(--bg-hover);border-radius:0 4px 4px 0;">$1</blockquote>');
+
+  // Paragraphs: double newline -> <br><br> (but don't add inside pre/code)
+  // Split by double newlines and wrap in <p> tags (skip if already has block elements)
+  var paragraphs = html.split(/\n\n+/);
+  if (paragraphs.length > 1) {
+    html = paragraphs.map(function(p) {
+      p = p.trim();
+      if (!p) return '';
+      // Don't wrap if it already contains block elements
+      if (/<(h[2-4]|pre|li|hr|blockquote)/.test(p)) return p;
+      // Single newlines within a paragraph become <br>
+      p = p.replace(/\n/g, '<br>');
+      return '<p style="margin-bottom:8px;line-height:1.7;">' + p + '</p>';
+    }).join('\n');
+  } else {
+    // Single paragraph: convert single newlines to <br>
+    if (!/<(h[2-4]|pre|li|hr|blockquote|p)/.test(html)) {
+      html = html.replace(/\n/g, '<br>');
+    }
+  }
+
+  return html;
+};
+
 // ==================== V7.2: AI Service ====================
 // Direct renderer-process fetch to OpenAI-compatible API
 // API Key stored in localStorage, never touches main process

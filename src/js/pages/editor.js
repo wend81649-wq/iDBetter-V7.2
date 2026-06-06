@@ -461,6 +461,12 @@ const EditorPage = {
                   ${blanks.length === 0 ? 'disabled' : ''}>${I18n.t('clearAllBlanks')}</button>
         </div>
       </div>
+      <!-- V7.2: Tag editor row -->
+      <div style="padding:6px 0;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border-light);">
+        <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">🏷️ 标签：</span>
+        <input type="text" class="input" id="edit-tags-input" value="${Utils.escapeHtml((card.tags || []).join(', '))}" placeholder="用逗号分隔多个标签，如：圣经, 人物, 旧约" style="flex:1;font-size:12px;min-width:200px;" onchange="EditorPage.saveTags()">
+        <span style="font-size:11px;color:var(--text-hint);white-space:nowrap;">💡 逗号分隔</span>
+      </div>
       <div class="content-body" style="display:flex;flex-direction:column;height:calc(100% - 64px);padding-bottom:0;">
         <!-- Main text area -->
         <div style="flex:1;overflow-y:auto;padding-bottom:16px;" id="edit-scroll-container">
@@ -496,6 +502,8 @@ const EditorPage = {
           <button class="btn btn-sm" id="et-dashed-hint"
                   style="${this._dashedHintMode ? 'background:var(--primary);color:white;' : 'background:var(--bg-card);'}">💡 ${I18n.t('dashedHint')}</button>
           <button class="btn btn-secondary btn-sm" id="btn-smart-blank">🤖 ${I18n.t('smartBlank')}</button>
+          <!-- V7.2: Markdown preview toggle -->
+          <button class="btn btn-sm" id="btn-toggle-markdown" style="background:var(--bg-card);font-family:Consolas,monospace;" title="Markdown渲染预览">📝 MD</button>
           <span style="width:1px;height:20px;background:var(--border);"></span>
           <span style="font-size:12px;color:var(--text-hint);white-space:nowrap;">${I18n.t('font')}</span>
           <input type="range" id="et-font-size" min="12" max="32" value="${es.studyFontSize}" style="width:80px;" oninput="EditorPage.onEditFontSize(this.value)">
@@ -651,6 +659,18 @@ const EditorPage = {
     const smartBtn = document.getElementById('btn-smart-blank');
     if (smartBtn) {
       smartBtn.addEventListener('click', () => this.showSmartBlankModal(card));
+    }
+
+    // ---- V7.2: Markdown preview toggle ----
+    const mdBtn = document.getElementById('btn-toggle-markdown');
+    if (mdBtn) {
+      mdBtn.addEventListener('click', () => this.toggleMarkdownPreview());
+      // Apply saved state
+      if (localStorage.getItem('editorMarkdownPreview') === '1') {
+        mdBtn.style.background = 'var(--primary)';
+        mdBtn.style.color = 'white';
+        this._applyMarkdownPreview();
+      }
     }
 
     // ---- Clear blanks button ----
@@ -1609,5 +1629,57 @@ const EditorPage = {
         setTimeout(restoreScroll, 100);
       });
     }
+  },
+
+  // V7.2: Save tags from the editor tag input
+  saveTags() {
+    const input = document.getElementById('edit-tags-input');
+    if (!input || !this._cardId) return;
+    const tags = Utils.parseTags(input.value);
+    Store.updateCard(this._cardId, { tags });
+  },
+
+  // V7.2: Toggle Markdown preview in editor
+  toggleMarkdownPreview() {
+    const enabled = localStorage.getItem('editorMarkdownPreview') !== '1';
+    localStorage.setItem('editorMarkdownPreview', enabled ? '1' : '0');
+    const btn = document.getElementById('btn-toggle-markdown');
+    if (btn) {
+      btn.style.background = enabled ? 'var(--primary)' : 'var(--bg-card)';
+      btn.style.color = enabled ? 'white' : '';
+    }
+    if (enabled) {
+      this._applyMarkdownPreview();
+      Utils.showToast('📝 Markdown 渲染预览已开启', 'success');
+    } else {
+      // Re-render to restore normal view
+      this.renderEditMode();
+      Utils.showToast('已恢复纯文本视图', 'success');
+    }
+  },
+
+  _applyMarkdownPreview() {
+    const container = document.getElementById('edit-text-container');
+    if (!container) return;
+    const card = Store.getCard(this._cardId);
+    if (!card) return;
+
+    // Get raw text content (strip HTML tags)
+    var rawText = card.content;
+    // If in blanks mode, the container has HTML with blank marks; extract from card directly
+    var rendered = Utils.renderMarkdown(rawText);
+
+    // Now insert blank marks into the rendered HTML at correct positions
+    // This is complex — for simplicity, we show the raw content with Markdown rendered
+    // but without blank highlighting. User can toggle back to see blanks.
+    var blanks = card.blanks || [];
+    if (blanks.length > 0 && this._editMode === 'blanks') {
+      // Convert blanks to highlighted spans in the rendered markdown
+      // For now: show Markdown preview with a note about blanks
+      rendered += '<div style="margin-top:12px;font-size:11px;color:var(--text-hint);">💡 Markdown 预览模式 — 挖空标记保留在原始文本中，关闭预览可查看挖空位置</div>';
+    }
+
+    container.innerHTML = rendered || '<span style="color:var(--text-hint);">（空内容）</span>';
+    container.style.whiteSpace = 'normal'; // Allow Markdown to flow naturally
   },
 };
