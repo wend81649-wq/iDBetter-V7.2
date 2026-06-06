@@ -684,10 +684,19 @@ const StudyPage = {
       const cmpResult = Utils.compareAnswerWithFeedback(userAnswer, answerText);
       const isCorrect = cmpResult.isCorrect;
       const isFuzzy = cmpResult.fuzzyCorrect || false;
+      // V7.2: Compute FSRS rating (1=Again, 2=Hard, 3=Good, 4=Easy)
+      let fsrsRating = 1; // Default: Again (wrong)
+      if (isCorrect) {
+        // Check if this blank was previously wrong this session
+        fsrsRating = StudyPage._wrongAnswerIndices.has(sortedIdx) ? 3 : 4; // Retry→Good, FirstTry→Easy
+      } else if (isFuzzy) {
+        fsrsRating = 2; // Fuzzy/confusion → Hard
+      }
       await window.electronAPI.submitAnswer({
         cardId: this._cardId,
         blankIndex: unsortedIdx,
         isCorrect,
+        rating: fsrsRating,
         username: Store.username
       });
 

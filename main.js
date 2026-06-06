@@ -1062,6 +1062,79 @@ function setupIPC() {
   });
 
   // ---- Fullscreen Study ----
+  // V7.2: FSRS algorithm (duplicated from utils.js for main process)
+  const FSRS_W = [0.4, 0.6, 2.4, 5.8, 4.93, 0.94, 0.86, 0.01, 1.49, 0.14, 0.94, 2.18, 0.05, 0.34, 1.26, 0.29, 2.61];
+  const FSRS_REQUESTED_RETENTION = 0.9;
+
+  function fsrsInitBlank() {
+    return { state: 0, difficulty: 0, stability: 0, reps: 0, lapses: 0, lastReviewDate: null, dueDate: null };
+  }
+
+  function fsrsInitDifficulty(rating) {
+    let D = FSRS_W[4] - FSRS_W[5] * (rating - 3);
+    return Math.max(1, Math.min(10, D));
+  }
+
+  function fsrsInitStability(rating) {
+    return Math.max(0.01, Math.min(36500, FSRS_W[rating - 1] || 2.4));
+  }
+
+  function fsrsNextD(D, rating) {
+    D = D - FSRS_W[6] * (rating - 3);
+    D = FSRS_W[7] * FSRS_W[4] + (1 - FSRS_W[7]) * D;
+    return Math.max(1, Math.min(10, D));
+  }
+
+  function fsrsNextS(S, D, rating) {
+    if (rating === 1) {
+      return Math.max(0.01, FSRS_W[8] * Math.pow(D, -FSRS_W[9]) * Math.pow(S, FSRS_W[10]));
+    }
+    const hardFactor = rating === 2 ? FSRS_W[15] : 1;
+    const easyFactor = rating === 4 ? FSRS_W[16] : 1;
+    const growth = 1 + FSRS_W[11] * Math.pow(11 - D, FSRS_W[14]) * Math.pow(S, -FSRS_W[12]) * (Math.exp(FSRS_W[13]) - 1);
+    S = S * growth * hardFactor * easyFactor;
+    return Math.max(0.01, Math.min(36500, S));
+  }
+
+  function fsrsInterval(S) {
+    if (S <= 0) return 1;
+    const n = FSRS_W[13];
+    const decay = FSRS_W[12];
+    const interval = S * (Math.pow(FSRS_REQUESTED_RETENTION, -1 / n) - 1) / decay;
+    return Math.max(1, Math.min(365, Math.round(interval)));
+  }
+
+  function fsrsSchedule(blank, rating) {
+    if (!blank.fsrs) blank.fsrs = fsrsInitBlank();
+    const fsrs = blank.fsrs;
+    const today = new Date().toISOString().split('T')[0];
+    fsrs.lastReviewDate = today;
+    fsrs.reps = (fsrs.reps || 0) + 1;
+
+    let D = fsrs.difficulty || fsrsInitDifficulty(rating);
+    if (fsrs.reps > 1) D = fsrsNextD(D, rating);
+    fsrs.difficulty = D;
+
+    let S = fsrs.stability || fsrsInitStability(rating);
+    if (fsrs.reps > 1) S = fsrsNextS(S, D, rating);
+    fsrs.stability = S;
+
+    if (rating === 1) {
+      fsrs.state = 3;
+      fsrs.lapses = (fsrs.lapses || 0) + 1;
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      fsrs.dueDate = tomorrow.toISOString().split('T')[0];
+    } else {
+      fsrs.state = fsrs.reps >= 2 ? 2 : 1;
+      const interval = fsrsInterval(S);
+      const dueDate = new Date();
+      dueDate.setDate(dueDate.getDate() + Math.max(1, Math.round(interval)));
+      fsrs.dueDate = dueDate.toISOString().split('T')[0];
+    }
+    return fsrs;
+  }
+
   ipcMain.handle('study:open', (event, cardData) => {
     createFullscreenStudyWindow(cardData);
     return true;
@@ -1074,7 +1147,7 @@ function setupIPC() {
     return true;
   });
 
-  ipcMain.handle('study:answer', async (event, { cardId, blankIndex, isCorrect, username }) => {
+  ipcMain.handle('study:answer', async (event, { cardId, blankIndex, isCorrect, username, rating }) => {
     const data = loadJSON(getUserDataPath(username));
     if (!data) return null;
 
@@ -1088,18 +1161,37 @@ function setupIPC() {
       card.blanks[blankIndex].wrongCount++;
     }
 
-    // Check if all blanks completed
-    const allCorrect = card.blanks.length > 0 && card.blanks.every(b => b.correctCount > 0);
-    if (allCorrect) {
-      card.lastStudyDate = new Date().toISOString().split('T')[0];
-      const intervals = data.reviewIntervals || [1, 3, 7, 15];
-      const nextInterval = intervals[Math.min(
-        card.blanks.filter(b => b.lastCorrectDate).length - 1,
-        intervals.length - 1
-      )] || intervals[intervals.length - 1];
-      const nextDate = new Date();
-      nextDate.setDate(nextDate.getDate() + nextInterval);
-      card.nextReviewDate = nextDate.toISOString().split('T')[0];
+    // V7.2: FSRS scheduling per-blank (replaces static intervals)
+    const fsrsRating = rating || (isCorrect ? 3 : 1); // Default: 3=Good, 1=Again
+    fsrsSchedule(card.blanks[blankIndex], fsrsRating);
+
+    // Update card-level next review date to earliest blank due date
+    const today = new Date().toISOString().split('T')[0];
+    let earliestDue = null;
+    for (const blank of (card.blanks || [])) {
+      if (blank.fsrs && blank.fsrs.dueDate) {
+        if (!earliestDue || blank.fsrs.dueDate < earliestDue) {
+          earliestDue = blank.fsrs.dueDate;
+        }
+      }
+    }
+    // If no blanks have FSRS due dates, check old-format nextReviewDate
+    if (!earliestDue) {
+      // Fallback: use legacy logic for cards without FSRS data
+      const allCorrect = card.blanks.length > 0 && card.blanks.every(b => b.correctCount > 0);
+      if (allCorrect) {
+        const intervals = data.reviewIntervals || [1, 3, 7, 15];
+        const completed = card.blanks.filter(b => b.lastCorrectDate).length;
+        const nextInterval = intervals[Math.min(completed - 1, intervals.length - 1)] || intervals[intervals.length - 1];
+        const nextDate = new Date();
+        nextDate.setDate(nextDate.getDate() + nextInterval);
+        earliestDue = nextDate.toISOString().split('T')[0];
+      }
+    }
+
+    if (earliestDue) {
+      card.lastStudyDate = today;
+      card.nextReviewDate = earliestDue;
     }
 
     saveJSON(getUserDataPath(username), data);

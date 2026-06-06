@@ -9,7 +9,6 @@ const SettingsPage = {
 
   render() {
     const settings = Store.settings;
-    const intervals = Store.getReviewIntervals();
 
     // Font family options
     const fontOptions = [
@@ -28,16 +27,23 @@ const SettingsPage = {
           </p>
 
           <div class="flex flex-col gap-md">
-            <!-- Dark Mode Toggle -->
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border-light);margin-bottom:4px;">
-              <div>
-                <div style="font-size:14px;font-weight:500;color:var(--text-primary);">${I18n.t('darkMode')}</div>
-                <div style="font-size:12px;color:var(--text-hint);">${I18n.t('darkModeDesc')}</div>
+            <!-- Dark Mode Toggle + Follow System (V7.2) -->
+            <div style="padding:12px 0;border-bottom:1px solid var(--border-light);margin-bottom:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <div>
+                  <div style="font-size:14px;font-weight:500;color:var(--text-primary);">${I18n.t('darkMode')}</div>
+                  <div style="font-size:12px;color:var(--text-hint);">${I18n.t('darkModeDesc')}</div>
+                </div>
+                <label class="toggle-switch" id="dark-mode-toggle-wrapper">
+                  <input type="checkbox" id="setting-dark-mode" ${settings.darkMode ? 'checked' : ''} onchange="SettingsPage.toggleDarkMode(this.checked)">
+                  <span class="toggle-slider"></span>
+                </label>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="setting-dark-mode" ${settings.darkMode ? 'checked' : ''} onchange="SettingsPage.toggleDarkMode(this.checked)">
-                <span class="toggle-slider"></span>
-              </label>
+              <!-- V7.2: Follow system option -->
+              <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:var(--text-hint);">
+                <input type="checkbox" id="setting-dark-follow-system" onchange="SettingsPage.toggleDarkFollowSystem(this.checked)" ${localStorage.getItem('darkFollowSystem') === '1' ? 'checked' : ''}>
+                <span>🌓 跟随系统自动切换</span>
+              </div>
             </div>
             <!-- Language -->
             <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border-light);margin-bottom:4px;">
@@ -183,34 +189,31 @@ const SettingsPage = {
           </div>
         </div>
 
-        <!-- Review Intervals -->
+        <!-- V7.2: FSRS Algorithm (replaces old Review Intervals) -->
         <div class="card mb-md">
-          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">${I18n.t('reviewIntervals')}</h3>
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🧠 FSRS 智能复习排程</h3>
           <p style="font-size:12px;color:var(--text-hint);margin-bottom:12px;">
-            ${I18n.t('intervalDesc')}
+            FSRS（自由间隔重复排程）基于你的复习表现动态计算每张卡片的下次复习时间。相比固定间隔，FSRS 能更精准地对抗遗忘曲线。
           </p>
-
-          <div id="intervals-list" class="flex flex-col gap-sm mb-md">
-            ${intervals.map((interval, idx) => `
-              <div class="flex gap-sm" style="align-items:center;" data-interval-idx="${idx}">
-                <span style="font-size:13px;color:var(--text-secondary);min-width:50px;">${I18n.t('intervalTime')}${idx + 1}${I18n.t('intervalAfter')}</span>
-                <input type="number" class="input input-number" value="${interval}" min="1" max="365"
-                       onchange="SettingsPage.updateInterval(${idx}, this.value)" style="width:80px;">
-                <span style="font-size:13px;color:var(--text-secondary);">${I18n.t('intervalAfter')}</span>
-                <button class="btn btn-icon btn-sm" onclick="SettingsPage.removeInterval(${idx})"
-                        style="color:#FA5151;" title="${I18n.t('removeInterval')}">✕</button>
-                ${idx > 0 ? `<button class="btn btn-icon btn-sm" onclick="SettingsPage.moveInterval(${idx}, -1)"
-                         title="${I18n.t('moveUp')}">↑</button>` : ''}
-                ${idx < intervals.length - 1 ? `<button class="btn btn-icon btn-sm" onclick="SettingsPage.moveInterval(${idx}, 1)"
-                         title="${I18n.t('moveDown')}">↓</button>` : ''}
-              </div>
-            `).join('')}
+          <div id="fsrs-stats" style="font-size:13px;color:var(--text-secondary);line-height:1.8;">
+            ${(() => {
+              const stats = Utils.fsrsGetStats(Store.getCards());
+              const avgStability = Utils.fsrsGetAverageStability(Store.getCards());
+              return `
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <span>🆕 新卡片: <b>${stats.new}</b></span>
+                  <span>📖 学习中: <b>${stats.learning}</b></span>
+                  <span>✅ 已掌握: <b>${stats.review}</b></span>
+                  <span>🔄 重学中: <b>${stats.relearning}</b></span>
+                </div>
+                <div style="margin-top:8px;font-size:12px;color:var(--text-hint);">
+                  平均稳定性: <b>${avgStability.toFixed(1)}</b> 天 · 平均难度: <b>${(stats.avgDifficulty / 10).toFixed(2)}</b>
+                </div>
+              `;
+            })()}
           </div>
-
-          <button class="btn btn-secondary btn-sm" onclick="SettingsPage.addInterval()">${I18n.t('addInterval')}</button>
-
-          <div style="margin-top:12px;font-size:11px;color:var(--text-hint);">
-            ${I18n.t('defaultIntervalNote')}
+          <div style="margin-top:8px;font-size:11px;color:var(--text-hint);">
+            💡 FSRS 会根据你的每次回答自动调整复习计划，无需手动设置间隔。
           </div>
         </div>
 
@@ -304,6 +307,29 @@ const SettingsPage = {
                      min="5" max="120" value="${Store.settings.examTimeLimit || 30}"
                      onchange="SettingsPage.updateExamTimeNum(this.value)" style="width:60px;">
             </div>
+          </div>
+        </div>
+
+        <!-- V7.2: Keyboard Shortcuts -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">⌨️ 快捷键设置</h3>
+          <p style="font-size:12px;color:var(--text-hint);margin-bottom:12px;">预设学习快捷键，可在学习界面直接使用</p>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:2;">
+            ${[
+              ['空格', '显示/隐藏答案', 'Space'],
+              ['←', '上一个填空', 'ArrowLeft'],
+              ['→', '下一个填空', 'ArrowRight'],
+              ['Esc', '退出全屏/学习', 'Escape'],
+              ['Enter', '提交答案 / 跳到错题', 'Enter']
+            ].map(([key, desc]) => `
+              <div style="display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--border-light);">
+                <span style="background:var(--bg-hover);border:1px solid var(--border);border-radius:4px;padding:2px 10px;font-family:Consolas,monospace;font-size:12px;min-width:60px;text-align:center;">${key}</span>
+                <span style="flex:1;">${desc}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div style="margin-top:8px;font-size:11px;color:var(--text-hint);">
+            💡 更多自定义快捷键功能将在后续版本开放
           </div>
         </div>
 
@@ -846,40 +872,7 @@ const SettingsPage = {
     });
   },
 
-  async updateInterval(idx, value) {
-    const intervals = Store.getReviewIntervals();
-    const numVal = Math.max(1, Math.min(365, parseInt(value) || 1));
-    intervals[idx] = numVal;
-    await Store.setReviewIntervals(intervals);
-  },
-
-  async removeInterval(idx) {
-    const intervals = Store.getReviewIntervals();
-    if (intervals.length <= 1) {
-      Utils.showToast(I18n.t('atLeastOneInterval'), 'error');
-      return;
-    }
-    intervals.splice(idx, 1);
-    await Store.setReviewIntervals(intervals);
-    this._refreshPreserveScroll();
-  },
-
-  async addInterval() {
-    const intervals = Store.getReviewIntervals();
-    const lastInterval = intervals.length > 0 ? intervals[intervals.length - 1] : 7;
-    intervals.push(lastInterval + 7);
-    await Store.setReviewIntervals(intervals);
-    this._refreshPreserveScroll();
-  },
-
-  async moveInterval(idx, direction) {
-    const intervals = Store.getReviewIntervals();
-    const newIdx = idx + direction;
-    if (newIdx < 0 || newIdx >= intervals.length) return;
-    [intervals[idx], intervals[newIdx]] = [intervals[newIdx], intervals[idx]];
-    await Store.setReviewIntervals(intervals);
-    this._refreshPreserveScroll();
-  },
+  // V7.2: FSRS replaces manual interval management — old interval functions removed
 
   changeLanguage(lang) {
     I18n.setLanguage(lang);
@@ -896,6 +889,44 @@ const SettingsPage = {
     }
     Store.settings.darkMode = enabled;
     Store.saveSettings();
+  },
+
+  // V7.2: Dark mode follow system
+  _darkSystemListener: null,
+  toggleDarkFollowSystem(enabled) {
+    localStorage.setItem('darkFollowSystem', enabled ? '1' : '0');
+    const toggleEl = document.getElementById('setting-dark-mode');
+    const wrapperEl = document.getElementById('dark-mode-toggle-wrapper');
+
+    if (enabled) {
+      // Disable manual toggle, apply system preference
+      if (toggleEl) toggleEl.disabled = true;
+      if (wrapperEl) wrapperEl.style.opacity = '0.5';
+
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const applySystemTheme = (e) => {
+        if (e.matches) {
+          document.body.classList.add('dark-theme');
+          Store.settings.darkMode = true;
+        } else {
+          document.body.classList.remove('dark-theme');
+          Store.settings.darkMode = false;
+        }
+        Store.saveSettings();
+      };
+      applySystemTheme(mq); // Apply immediately
+      this._darkSystemListener = (e) => applySystemTheme(e);
+      mq.addEventListener('change', this._darkSystemListener);
+    } else {
+      // Re-enable manual toggle
+      if (toggleEl) toggleEl.disabled = false;
+      if (wrapperEl) wrapperEl.style.opacity = '';
+      if (this._darkSystemListener) {
+        window.matchMedia('(prefers-color-scheme: dark)').removeEventListener('change', this._darkSystemListener);
+        this._darkSystemListener = null;
+      }
+    }
+    Utils.showToast(enabled ? '🌓 已开启跟随系统主题' : '已切换为手动模式', 'success');
   },
 
   _refreshPreserveScroll() {

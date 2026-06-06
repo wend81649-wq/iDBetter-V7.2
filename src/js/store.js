@@ -12,6 +12,8 @@ const Store = {
     this._data = await window.electronAPI.loadData(username);
     this._settings = await window.electronAPI.loadSettings(username);
     this._dataPath = await window.electronAPI.getDataPath();
+    // V7.2: Migrate existing blanks to FSRS format
+    this.migrateBlanksToFSRS();
   },
 
   get username() { return this._username; },
@@ -90,12 +92,57 @@ const Store = {
 
   getTotalCards() { return this.getCards().length; },
 
+  // V7.2: FSRS-based review detection — checks per-blank due dates
   getCardsForReview() {
     const today = new Date().toISOString().split('T')[0];
-    return this.getCards().filter(c => c.nextReviewDate && c.nextReviewDate <= today);
+    return this.getCards().filter(c => {
+      // Check FSRS per-blank due dates first
+      if (c.blanks && c.blanks.length > 0) {
+        const hasFsrsDue = c.blanks.some(b => b.fsrs && b.fsrs.dueDate && b.fsrs.dueDate <= today);
+        if (hasFsrsDue) return true;
+        // If no FSRS blanks are due, check if card has no FSRS data and legacy date is due
+        const hasFsrs = c.blanks.some(b => b.fsrs);
+        if (!hasFsrs && c.nextReviewDate && c.nextReviewDate <= today) return true;
+      }
+      // Fallback: legacy behavior
+      return c.nextReviewDate && c.nextReviewDate <= today;
+    });
   },
 
   getReviewCount() { return this.getCardsForReview().length; },
+
+  // V7.2: Migrate existing blanks to FSRS format
+  migrateBlanksToFSRS() {
+    let migrated = 0;
+    for (const card of this.getCards()) {
+      if (!card.blanks) continue;
+      for (const blank of card.blanks) {
+        if (!blank.fsrs) {
+          blank.fsrs = Utils.fsrsInitBlank();
+          // Estimate initial state from existing data
+          if (blank.correctCount > 0) {
+            blank.fsrs.state = 2; // Review
+            blank.fsrs.reps = blank.correctCount;
+            blank.fsrs.stability = Math.max(1, blank.correctCount * 3); // Rough estimate
+            blank.fsrs.difficulty = blank.wrongCount > blank.correctCount ? 7 : 3;
+            if (blank.lastCorrectDate) {
+              blank.fsrs.lastReviewDate = blank.lastCorrectDate;
+              // Set due date based on stability from last correct date
+              const lastDate = new Date(blank.lastCorrectDate);
+              const dueDate = new Date(lastDate);
+              dueDate.setDate(dueDate.getDate() + Math.round(blank.fsrs.stability));
+              blank.fsrs.dueDate = dueDate.toISOString().split('T')[0];
+            }
+          }
+          migrated++;
+        }
+      }
+    }
+    if (migrated > 0) {
+      this.saveData();
+    }
+    return migrated;
+  },
 
   getReviewIntervals() { return this._data.reviewIntervals || [1, 3, 7, 15]; },
 

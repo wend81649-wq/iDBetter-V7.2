@@ -58,6 +58,17 @@ const App = {
     if (localStorage.getItem('advancedMode') === '1') {
       document.body.classList.add('advanced-mode');
     }
+    // V7.2: Dark mode follow system — init listener if enabled
+    if (localStorage.getItem('darkFollowSystem') === '1') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const apply = (e) => {
+        if (e.matches) { document.body.classList.add('dark-theme'); }
+        else { document.body.classList.remove('dark-theme'); }
+      };
+      apply(mq);
+      mq.addEventListener('change', apply);
+      App._darkSystemListener = apply;
+    }
     await this.checkLogin();
   },
 

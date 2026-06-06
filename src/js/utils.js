@@ -682,3 +682,154 @@ Utils.showLevelUp = function(level, name) {
     `, () => {}, '🚀 继续学习');
   }, 400);
 };
+
+// ==================== V7.2: FSRS Algorithm ====================
+// Free Spaced Repetition Scheduler — replaces static intervals
+// Reference: https://github.com/open-spaced-repetition/fsrs4anki
+
+Utils.FSRS_W = [0.4, 0.6, 2.4, 5.8, 4.93, 0.94, 0.86, 0.01, 1.49, 0.14, 0.94, 2.18, 0.05, 0.34, 1.26, 0.29, 2.61];
+Utils.FSRS_REQUESTED_RETENTION = 0.9;
+
+// Initialize a blank with FSRS state
+Utils.fsrsInitBlank = function() {
+  return {
+    state: 0,        // 0=New, 1=Learning, 2=Review, 3=Relearning
+    difficulty: 0,
+    stability: 0,
+    reps: 0,
+    lapses: 0,
+    lastReviewDate: null,
+    dueDate: null    // null = due immediately
+  };
+};
+
+// Core: schedule next review based on rating (1=Again, 2=Hard, 3=Good, 4=Easy)
+Utils.fsrsSchedule = function(blank, rating) {
+  const w = Utils.FSRS_W;
+  if (!blank.fsrs) blank.fsrs = Utils.fsrsInitBlank();
+  const fsrs = blank.fsrs;
+  const today = new Date().toISOString().split('T')[0];
+
+  fsrs.lastReviewDate = today;
+  fsrs.reps = (fsrs.reps || 0) + 1;
+
+  let D = fsrs.difficulty || Utils._fsrsInitDifficulty(rating);
+  if (fsrs.reps > 1) D = Utils._fsrsNextD(D, rating);
+  fsrs.difficulty = D;
+
+  let S = fsrs.stability || Utils._fsrsInitStability(rating);
+  if (fsrs.reps > 1) S = Utils._fsrsNextS(S, D, rating);
+  fsrs.stability = S;
+
+  if (rating === 1) {
+    fsrs.state = 3;
+    fsrs.lapses = (fsrs.lapses || 0) + 1;
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    fsrs.dueDate = tomorrow.toISOString().split('T')[0];
+  } else {
+    fsrs.state = fsrs.reps >= 2 ? 2 : 1;
+    const interval = Utils._fsrsInterval(S);
+    const dueDate = new Date();
+    dueDate.setDate(dueDate.getDate() + Math.max(1, Math.round(interval)));
+    fsrs.dueDate = dueDate.toISOString().split('T')[0];
+  }
+  return fsrs;
+};
+
+// Get next review interval in days
+Utils._fsrsInterval = function(S) {
+  const r = Utils.FSRS_REQUESTED_RETENTION;
+  const n = Utils.FSRS_W[13];
+  const decay = Utils.FSRS_W[12];
+  if (S <= 0) return 1;
+  const interval = S * (Math.pow(r, -1 / n) - 1) / decay;
+  return Math.max(1, Math.min(365, Math.round(interval)));
+};
+
+Utils._fsrsInitDifficulty = function(rating) {
+  const w = Utils.FSRS_W;
+  let D = w[4] - w[5] * (rating - 3);
+  return Math.max(1, Math.min(10, D));
+};
+
+Utils._fsrsInitStability = function(rating) {
+  const w = Utils.FSRS_W;
+  let S = w[rating - 1];
+  return Math.max(0.01, Math.min(36500, S));
+};
+
+Utils._fsrsNextD = function(D, rating) {
+  const w = Utils.FSRS_W;
+  D = D - w[6] * (rating - 3);
+  D = w[7] * w[4] + (1 - w[7]) * D;
+  return Math.max(1, Math.min(10, D));
+};
+
+Utils._fsrsNextS = function(S, D, rating) {
+  const w = Utils.FSRS_W;
+  if (rating === 1) {
+    return Math.max(0.01, w[8] * Math.pow(D, -w[9]) * Math.pow(S, w[10]));
+  }
+  const hardFactor = rating === 2 ? w[15] : 1;
+  const easyFactor = rating === 4 ? w[16] : 1;
+  const growth = 1 + w[11] * Math.pow(11 - D, w[14]) * Math.pow(S, -w[12]) * (Math.exp(w[13]) - 1);
+  S = S * growth * hardFactor * easyFactor;
+  return Math.max(0.01, Math.min(36500, S));
+};
+
+// Compute forgetting curve data for chart (retrievability over time)
+Utils.fsrsGetForgettingCurve = function(stability, days) {
+  if (!stability || stability <= 0) stability = 1;
+  const points = [];
+  const w = Utils.FSRS_W;
+  for (let t = 0; t <= (days || 30); t++) {
+    const R = Math.pow(1 + w[14] * t / stability, -w[15]);
+    points.push({ day: t, retrievability: Math.round(R * 100) });
+  }
+  return points;
+};
+
+// Compute average stability across all card blanks
+Utils.fsrsGetAverageStability = function(cards) {
+  let total = 0, count = 0;
+  for (const card of cards) {
+    if (!card.blanks) continue;
+    for (const blank of card.blanks) {
+      if (blank.fsrs && blank.fsrs.stability > 0) {
+        total += blank.fsrs.stability;
+        count++;
+      }
+    }
+  }
+  return count > 0 ? total / count : 0;
+};
+
+// Get FSRS stats summary
+Utils.fsrsGetStats = function(cards) {
+  let newCount = 0, learningCount = 0, reviewCount = 0, relearningCount = 0;
+  let avgDifficulty = 0, avgStability = 0;
+  let difficultyCount = 0, stabilityCount = 0;
+
+  for (const card of cards) {
+    if (!card.blanks) continue;
+    for (const blank of card.blanks) {
+      const fsrs = blank.fsrs;
+      if (!fsrs) { newCount++; continue; }
+      switch (fsrs.state) {
+        case 0: newCount++; break;
+        case 1: learningCount++; break;
+        case 2: reviewCount++; break;
+        case 3: relearningCount++; break;
+      }
+      if (fsrs.difficulty > 0) { avgDifficulty += fsrs.difficulty; difficultyCount++; }
+      if (fsrs.stability > 0) { avgStability += fsrs.stability; stabilityCount++; }
+    }
+  }
+
+  return {
+    new: newCount, learning: learningCount, review: reviewCount, relearning: relearningCount,
+    avgDifficulty: difficultyCount > 0 ? (avgDifficulty / difficultyCount) : 0,
+    avgStability: stabilityCount > 0 ? (avgStability / stabilityCount) : 0
+  };
+};
