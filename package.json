@@ -1,0 +1,43 @@
+{
+  "name": "idbetter",
+  "version": "7.2.0",
+  "description": "iDBetter V7.2 - 智能背诵学习助手（FSRS算法+AI助手+系统托盘+智能纠错）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis"
+  },
+  "build": {
+    "productName": "iDBetter",
+    "appId": "com.idbetter.app",
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/iconbook.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "iDBetter-V7.2-Setup.exe"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/**/*",
+      "node_modules/**/*",
+      "!node_modules/electron/**",
+      "!node_modules/electron-builder/**"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^28.3.3",
+    "electron-builder": "^24.0.0"
+  },
+  "dependencies": {
+    "mammoth": "^1.6.0",
+    "pdf-parse": "^1.1.1"
+  }
+}
