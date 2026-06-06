@@ -69,7 +69,40 @@ const App = {
       mq.addEventListener('change', apply);
       App._darkSystemListener = apply;
     }
+    // V7.2: Restore floating window
+    if (localStorage.getItem('floatWindowEnabled') === '1') {
+      setTimeout(() => {
+        window.electronAPI.openFloatingWindow().catch(() => {});
+      }, 2000); // Delay to let main window fully load
+    }
+    // V7.2: Restore color preset theme
+    this._restoreColorPreset();
     await this.checkLogin();
+  },
+
+  // V7.2: Restore color preset from localStorage
+  _restoreColorPreset() {
+    const presetId = localStorage.getItem('colorPreset');
+    if (!presetId || presetId === 'wechat') return; // 'wechat' is default
+    const presets = {
+      ocean:   { primary: '#4A90D9', bg: '#F0F4F8', cardBg: '#FFFFFF', text: '#1A2332', border: '#D6E0EB', hover: '#E3EBF3' },
+      sunset:  { primary: '#FF8C00', bg: '#FFF8F0', cardBg: '#FFFFFF', text: '#2D1B00', border: '#F0DCC8', hover: '#FDEBD6' },
+      cherry:  { primary: '#FF6B81', bg: '#FFF5F7', cardBg: '#FFFFFF', text: '#2D1B22', border: '#FADDE2', hover: '#FCE8EC' },
+      forest:  { primary: '#2E7D32', bg: '#F1F8F2', cardBg: '#FFFFFF', text: '#0D2818', border: '#C8E6C9', hover: '#E0F0E2' },
+      mono:    { primary: '#333333', bg: '#FAFAFA', cardBg: '#FFFFFF', text: '#111111', border: '#DDDDDD', hover: '#EEEEEE' },
+      purple:  { primary: '#7C3AED', bg: '#F8F5FF', cardBg: '#FFFFFF', text: '#1A1033', border: '#E0D4F5', hover: '#F0E8FF' },
+      teal:    { primary: '#0D9488', bg: '#F0FDFA', cardBg: '#FFFFFF', text: '#0F1F1C', border: '#CCFBF1', hover: '#E0F8F4' }
+    };
+    const preset = presets[presetId];
+    if (!preset) return;
+    const root = document.documentElement;
+    root.style.setProperty('--primary', preset.primary);
+    root.style.setProperty('--bg-main', preset.bg);
+    root.style.setProperty('--bg-card', preset.cardBg);
+    root.style.setProperty('--text-primary', preset.text);
+    root.style.setProperty('--border', preset.border);
+    root.style.setProperty('--border-light', preset.border);
+    root.style.setProperty('--bg-hover', preset.hover);
   },
 
   async checkLogin() {

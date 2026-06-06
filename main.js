@@ -49,6 +49,7 @@ let fullscreenStudyWindow = null;
 let reminderTimer = null;
 let lastReminderMinute = -1;
 let tray = null; // V7.2: System tray
+let floatingWindow = null; // V7.2: Desktop floating window
 let userDataPath = ''; // initialized in app.whenReady()
 
 function initDataPath() {
@@ -389,6 +390,16 @@ function triggerReminder(data, reminder) {
   // Toast popup in renderer (bottom-right style)
   if (mainWindow) {
     mainWindow.webContents.send('reminder:trigger', { body, count, hour: reminder.hour, minute: reminder.minute });
+    // V7.2: Force popup — bring window to front
+    if (data.forcePopup) {
+      const wasOnTop = mainWindow.isAlwaysOnTop();
+      mainWindow.show();
+      mainWindow.setAlwaysOnTop(true);
+      mainWindow.focus();
+      if (!wasOnTop) {
+        setTimeout(() => { if (mainWindow) mainWindow.setAlwaysOnTop(false); }, 10000);
+      }
+    }
   }
 }
 
@@ -425,6 +436,16 @@ function triggerIntervalReminder(data, ir) {
 
   if (mainWindow) {
     mainWindow.webContents.send('reminder:trigger', { body, count, isInterval: true });
+    // V7.2: Force popup — bring window to front
+    if (data.forcePopup) {
+      const wasOnTop = mainWindow.isAlwaysOnTop();
+      mainWindow.show();
+      mainWindow.setAlwaysOnTop(true);
+      mainWindow.focus();
+      if (!wasOnTop) {
+        setTimeout(() => { if (mainWindow) mainWindow.setAlwaysOnTop(false); }, 10000);
+      }
+    }
   }
 }
 
@@ -609,6 +630,78 @@ function createFullscreenStudyWindow(cardData) {
       mainWindow.webContents.send('study:window-closed');
     }
   });
+}
+
+// V7.2: Desktop floating window
+function createFloatingWindow() {
+  if (floatingWindow) {
+    floatingWindow.focus();
+    return;
+  }
+
+  floatingWindow = new BrowserWindow({
+    width: 190,
+    height: 210,
+    minWidth: 170,
+    maxWidth: 220,
+    minHeight: 180,
+    maxHeight: 250,
+    title: 'iDBetter 悬浮窗',
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: true,
+    hasShadow: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    },
+    show: false
+  });
+
+  floatingWindow.loadFile(path.join(__dirname, 'src', 'floating-window.html'));
+
+  floatingWindow.once('ready-to-show', () => {
+    floatingWindow.show();
+    // Position at bottom-right of screen
+    const { width: sw, height: sh } = screen.getPrimaryDisplay().workArea;
+    floatingWindow.setPosition(sw - 210, sh - 250);
+  });
+
+  floatingWindow.on('closed', () => {
+    floatingWindow = null;
+    // Notify main window
+    if (mainWindow) {
+      mainWindow.webContents.send('float:closed');
+    }
+  });
+}
+
+function updateFloatingWindow() {
+  if (!floatingWindow || !mainWindow) return;
+
+  mainWindow.webContents.executeJavaScript(`
+    (function() {
+      var Store = window.Store;
+      if (!Store || !Store.data) return null;
+      var today = new Date().toISOString().split('T')[0];
+      var cards = Store.getCards();
+      var reviewCount = Store.getReviewCount();
+      var todayCompleted = cards.filter(function(c) {
+        return c.blanks && c.blanks.length > 0 && c.blanks.every(function(b) { return b.lastCorrectDate === today; });
+      }).length;
+      var todaySeconds = Store.getTodayStudySeconds();
+      return { reviewCount: reviewCount, todayCompleted: todayCompleted, todaySeconds: todaySeconds, totalCards: cards.length };
+    })()
+  `).then(data => {
+    if (data && floatingWindow) {
+      floatingWindow.webContents.send('float:update', data);
+    }
+  }).catch(() => {});
 }
 
 // ===================== IPC Handlers =====================
@@ -1283,6 +1376,43 @@ function setupIPC() {
   ipcMain.handle('open-external', (event, url) => {
     const { shell } = require('electron');
     return shell.openExternal(url);
+  });
+
+  // ---- V7.2: Floating Window ----
+  ipcMain.handle('float:open', () => {
+    createFloatingWindow();
+    // Update floating window data after a short delay
+    setTimeout(() => updateFloatingWindow(), 1000);
+    return true;
+  });
+
+  ipcMain.on('float:close', () => {
+    if (floatingWindow) {
+      floatingWindow.close();
+      floatingWindow = null;
+    }
+  });
+
+  ipcMain.on('float:requestUpdate', () => {
+    updateFloatingWindow();
+  });
+
+  ipcMain.on('float:openApp', () => {
+    if (mainWindow) {
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('navigate', 'home');
+    }
+  });
+
+  ipcMain.handle('float:isOpen', () => {
+    return floatingWindow !== null && !floatingWindow.isDestroyed();
+  });
+
+  // Update floating window data when main window is active
+  ipcMain.handle('float:updateData', () => {
+    updateFloatingWindow();
+    return true;
   });
 }
 

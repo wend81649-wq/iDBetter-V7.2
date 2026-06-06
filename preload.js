@@ -102,5 +102,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // DevTools & Feedback
   openDevTools: () => ipcRenderer.send('open-devtools'),
-  openExternal: (url) => ipcRenderer.invoke('open-external', url)
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+
+  // V7.2: Floating window
+  openFloatingWindow: () => ipcRenderer.invoke('float:open'),
+  closeFloatingWindow: () => ipcRenderer.send('float:close'),
+  isFloatingWindowOpen: () => ipcRenderer.invoke('float:isOpen'),
+  updateFloatingWindow: () => ipcRenderer.invoke('float:updateData'),
+  onFloatingWindowClosed: (callback) => {
+    ipcRenderer.on('float:closed', () => callback());
+  }
 });

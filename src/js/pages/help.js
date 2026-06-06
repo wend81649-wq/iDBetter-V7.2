@@ -427,6 +427,30 @@ const HelpPage = {
           </div>
         </div>
 
+        <!-- V7.2: Color Preset Themes -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎨 配色预设皮肤（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">开启灵动模式后，在设置页「配色预设皮肤」区域可以一键切换 8 种主题配色：微信绿（默认）、深海蓝、暖阳橙、樱花粉、森林绿、极简黑白、星空紫、薄荷青。每种主题会同步更新主色调、背景色、卡片背景、文字颜色等界面元素。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Force Popup Reminder -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🔔 强制弹窗提醒（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">在设置页学习提醒卡片的「强制弹窗提醒」选项中，可以开启提醒时窗口强制前置功能。开启后，当学习提醒触发时，iDBetter 窗口会自动弹出到所有窗口最前方，即使你正在使用其他应用也能看到提醒。窗口前置状态会在 10 秒后自动恢复。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Desktop Floating Window -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🪟 桌面悬浮窗（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">在设置页开启「桌面悬浮窗」后，桌面会显示一个始终置顶的小窗口，实时展示待复习卡片数、今日已完成数和今日学习时长。悬浮窗可拖拽移动位置，点击「打开 iDBetter」按钮可快速回到主窗口。适合在学习间隙随时查看进度。</p>
+          </div>
+        </div>
+
         <!-- FAQ -->
         <div class="card">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">${I18n.t('helpFAQ')}</h3>

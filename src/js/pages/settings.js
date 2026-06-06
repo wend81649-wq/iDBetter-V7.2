@@ -247,6 +247,17 @@ const SettingsPage = {
               </div>
               <label style="font-size:13px;color:var(--text-secondary);display:block;margin-top:8px;margin-bottom:4px;">间隔提醒消息</label>
               <input type="text" class="input" id="setting-interval-message" placeholder="休息一下，继续来学习吧！" onchange="SettingsPage.saveReminder()" style="width:100%;">
+              <!-- V7.2: Force popup option -->
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;margin-top:4px;border-top:1px solid var(--border-light);">
+                <div>
+                  <span style="font-size:13px;color:var(--text-secondary);">🔔 强制弹窗提醒</span>
+                  <div style="font-size:11px;color:var(--text-hint);">提醒时窗口强制前置，即使你在使用其他应用</div>
+                </div>
+                <label class="toggle-switch" style="flex-shrink:0;">
+                  <input type="checkbox" id="setting-force-popup" onchange="SettingsPage.saveReminder()">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -269,6 +280,39 @@ const SettingsPage = {
               <input type="checkbox" id="setting-dynamic-sound" onchange="SettingsPage.toggleDynamicSound(this.checked)" ${localStorage.getItem('dynamicSound')!=='0'?'checked':''}>
               <span class="toggle-slider"></span>
             </label>
+          </div>
+          <!-- V7.2: Color preset themes (only visible in dynamic mode) -->
+          <div id="dynamic-theme-row" style="display:${document.body.classList.contains('dynamic-mode')?'':'none'};padding:8px 0;border-top:1px solid var(--border-light);">
+            <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;">🎨 配色预设皮肤</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="theme-presets">
+              ${(() => {
+                const presets = [
+                  { id: 'wechat', name: '微信绿', primary: '#07C160', bg: '#F5F5F5', cardBg: '#FFFFFF', text: '#111111', border: '#E5E5E5' },
+                  { id: 'ocean', name: '深海蓝', primary: '#4A90D9', bg: '#F0F4F8', cardBg: '#FFFFFF', text: '#1A2332', border: '#D6E0EB' },
+                  { id: 'sunset', name: '暖阳橙', primary: '#FF8C00', bg: '#FFF8F0', cardBg: '#FFFFFF', text: '#2D1B00', border: '#F0DCC8' },
+                  { id: 'cherry', name: '樱花粉', primary: '#FF6B81', bg: '#FFF5F7', cardBg: '#FFFFFF', text: '#2D1B22', border: '#FADDE2' },
+                  { id: 'forest', name: '森林绿', primary: '#2E7D32', bg: '#F1F8F2', cardBg: '#FFFFFF', text: '#0D2818', border: '#C8E6C9' },
+                  { id: 'mono', name: '极简黑白', primary: '#333333', bg: '#FAFAFA', cardBg: '#FFFFFF', text: '#111111', border: '#DDDDDD' },
+                  { id: 'purple', name: '星空紫', primary: '#7C3AED', bg: '#F8F5FF', cardBg: '#FFFFFF', text: '#1A1033', border: '#E0D4F5' },
+                  { id: 'teal', name: '薄荷青', primary: '#0D9488', bg: '#F0FDFA', cardBg: '#FFFFFF', text: '#0F1F1C', border: '#CCFBF1' }
+                ];
+                const current = localStorage.getItem('colorPreset') || 'wechat';
+                return presets.map(p => `
+                  <div class="theme-preset-swatch ${p.id === current ? 'theme-active' : ''}" data-preset="${p.id}"
+                       style="cursor:pointer;width:32px;height:32px;border-radius:50%;background:${p.primary};border:3px solid ${p.id === current ? 'var(--text-primary)' : 'transparent'};transition:all 0.15s;position:relative;"
+                       title="${p.name}"
+                       onclick="SettingsPage.applyColorPreset('${p.id}')">
+                    ${p.id === current ? '<span style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;font-size:14px;">✓</span>' : ''}
+                  </div>
+                `).join('');
+              })()}
+            </div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:6px;" id="theme-preset-name">
+              当前：${(() => {
+                const names = { wechat: '微信绿', ocean: '深海蓝', sunset: '暖阳橙', cherry: '樱花粉', forest: '森林绿', mono: '极简黑白', purple: '星空紫', teal: '薄荷青' };
+                return names[localStorage.getItem('colorPreset') || 'wechat'] || '微信绿';
+              })()}
+            </div>
           </div>
         </div>
 
@@ -364,6 +408,23 @@ const SettingsPage = {
           </div>
           <div style="margin-top:8px;font-size:11px;color:var(--text-hint);">
             💡 更多自定义快捷键功能将在后续版本开放
+          </div>
+        </div>
+
+        <!-- V7.2: Desktop Floating Window -->
+        <div class="card mb-md">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;">
+            <div>
+              <div style="font-size:14px;font-weight:500;">🪟 桌面悬浮窗</div>
+              <div style="font-size:12px;color:var(--text-hint);">桌面置顶小窗口，随时查看学习进度</div>
+            </div>
+            <label class="toggle-switch" style="flex-shrink:0;">
+              <input type="checkbox" id="setting-float-window" onchange="SettingsPage.toggleFloatWindow(this.checked)">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div style="font-size:11px;color:var(--text-hint);padding:4px 0;">
+            💡 悬浮窗始终置顶于其他窗口之上，可拖拽移动位置
           </div>
         </div>
 
@@ -626,6 +687,7 @@ const SettingsPage = {
     this.loadReminderData().then(() => this._populateReminderFields());
     this._populateListenTheme();
     this._populateUIColors();
+    this._restoreFloatWindow();
 
     // Add reminder button
     document.getElementById('btn-add-reminder')?.addEventListener('click', () => this._addReminder());
@@ -800,6 +862,9 @@ const SettingsPage = {
     if (irMsg) irMsg.value = ir.message || '';
     const minVal = document.getElementById('interval-min-val');
     if (minVal) minVal.textContent = (ir.intervalMinutes || 30) + '分钟';
+    // V7.2: Restore force popup
+    const forcePopup = document.getElementById('setting-force-popup');
+    if (forcePopup) forcePopup.checked = d.forcePopup || false;
   },
 
   async saveReminder() {
@@ -812,6 +877,7 @@ const SettingsPage = {
         intervalMinutes: parseInt(document.getElementById('setting-interval-minutes')?.value) || 30,
         message: document.getElementById('setting-interval-message')?.value || ''
       },
+      forcePopup: document.getElementById('setting-force-popup')?.checked || false,
       currentUser: Store.username
     };
     this._reminderData = d;
@@ -1035,14 +1101,67 @@ const SettingsPage = {
       document.body.classList.remove('dynamic-mode');
       localStorage.setItem('dynamicMode', '0');
     }
-    // Show/hide sound row
+    // Show/hide sound row + theme row
     const soundRow = document.getElementById('dynamic-sound-row');
+    const themeRow = document.getElementById('dynamic-theme-row');
     if (soundRow) soundRow.style.display = enabled ? '' : 'none';
+    if (themeRow) themeRow.style.display = enabled ? '' : 'none';
     I18n.updateSidebar();
     Utils.showToast(enabled ? '✨ 灵动模式已开启' : '灵动模式已关闭', 'success');
   },
   toggleDynamicSound(enabled) {
     localStorage.setItem('dynamicSound', enabled ? '1' : '0');
+  },
+
+  // ---- V7.2: Color Preset Themes ----
+  _colorPresets: {
+    wechat:  { name: '微信绿', primary: '#07C160', bg: '#F5F5F5', cardBg: '#FFFFFF', text: '#111111', border: '#E5E5E5', hover: '#F0F0F0' },
+    ocean:   { name: '深海蓝', primary: '#4A90D9', bg: '#F0F4F8', cardBg: '#FFFFFF', text: '#1A2332', border: '#D6E0EB', hover: '#E3EBF3' },
+    sunset:  { name: '暖阳橙', primary: '#FF8C00', bg: '#FFF8F0', cardBg: '#FFFFFF', text: '#2D1B00', border: '#F0DCC8', hover: '#FDEBD6' },
+    cherry:  { name: '樱花粉', primary: '#FF6B81', bg: '#FFF5F7', cardBg: '#FFFFFF', text: '#2D1B22', border: '#FADDE2', hover: '#FCE8EC' },
+    forest:  { name: '森林绿', primary: '#2E7D32', bg: '#F1F8F2', cardBg: '#FFFFFF', text: '#0D2818', border: '#C8E6C9', hover: '#E0F0E2' },
+    mono:    { name: '极简黑白', primary: '#333333', bg: '#FAFAFA', cardBg: '#FFFFFF', text: '#111111', border: '#DDDDDD', hover: '#EEEEEE' },
+    purple:  { name: '星空紫', primary: '#7C3AED', bg: '#F8F5FF', cardBg: '#FFFFFF', text: '#1A1033', border: '#E0D4F5', hover: '#F0E8FF' },
+    teal:    { name: '薄荷青', primary: '#0D9488', bg: '#F0FDFA', cardBg: '#FFFFFF', text: '#0F1F1C', border: '#CCFBF1', hover: '#E0F8F4' }
+  },
+
+  applyColorPreset(presetId) {
+    const preset = this._colorPresets[presetId];
+    if (!preset) return;
+    const root = document.documentElement;
+    root.style.setProperty('--primary', preset.primary);
+    root.style.setProperty('--bg-main', preset.bg);
+    root.style.setProperty('--bg-card', preset.cardBg);
+    root.style.setProperty('--text-primary', preset.text);
+    root.style.setProperty('--border', preset.border);
+    root.style.setProperty('--border-light', preset.border);
+    root.style.setProperty('--bg-hover', preset.hover);
+    localStorage.setItem('colorPreset', presetId);
+
+    // Update swatch selection
+    document.querySelectorAll('.theme-preset-swatch').forEach(function(el) {
+      var isActive = el.dataset.preset === presetId;
+      el.classList.toggle('theme-active', isActive);
+      el.style.borderColor = isActive ? 'var(--text-primary)' : 'transparent';
+      // Update checkmark
+      if (isActive) {
+        if (!el.querySelector('span')) {
+          var check = document.createElement('span');
+          check.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;font-size:14px;';
+          check.textContent = '✓';
+          el.appendChild(check);
+        }
+      } else {
+        var existing = el.querySelector('span');
+        if (existing) existing.remove();
+      }
+    });
+
+    // Update name label
+    var nameEl = document.getElementById('theme-preset-name');
+    if (nameEl) nameEl.textContent = '当前：' + preset.name;
+
+    Utils.showToast('🎨 已切换至「' + preset.name + '」主题', 'success');
   },
 
   // ---- V7.2: Advanced Mode ----
@@ -1082,6 +1201,29 @@ const SettingsPage = {
       if (c.cardBg) root.style.setProperty('--bg-card', c.cardBg);
       if (c.text) root.style.setProperty('--text-primary', c.text);
     } catch(e){}
+  },
+
+  // ---- V7.2: Desktop Floating Window ----
+  toggleFloatWindow(enabled) {
+    localStorage.setItem('floatWindowEnabled', enabled ? '1' : '0');
+    if (enabled) {
+      window.electronAPI.openFloatingWindow();
+      Utils.showToast('🪟 桌面悬浮窗已打开', 'success');
+    } else {
+      window.electronAPI.closeFloatingWindow();
+      Utils.showToast('悬浮窗已关闭', 'success');
+    }
+  },
+
+  _restoreFloatWindow() {
+    if (localStorage.getItem('floatWindowEnabled') === '1') {
+      window.electronAPI.openFloatingWindow().catch(() => {});
+    }
+    // Restore toggle state
+    const toggle = document.getElementById('setting-float-window');
+    if (toggle) {
+      toggle.checked = localStorage.getItem('floatWindowEnabled') === '1';
+    }
   },
 
   // V7: Exam time limit settings

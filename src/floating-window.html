@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>iDBetter 学习悬浮窗</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Microsoft YaHei', sans-serif;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+      -webkit-app-region: drag;
+      height: 100vh;
+    }
+    #float-container {
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      border: 1px solid rgba(74,222,128,0.4);
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: #e0e0e0;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      backdrop-filter: blur(10px);
+      min-width: 170px;
+    }
+    #float-title {
+      font-size: 11px;
+      color: #4ade80;
+      font-weight: 600;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #float-close {
+      -webkit-app-region: no-drag;
+      background: transparent;
+      border: none;
+      color: #888;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      line-height: 1;
+    }
+    #float-close:hover { background: rgba(255,255,255,0.1); color: #FA5151; }
+    .float-stat {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 4px 0;
+      color: #ccc;
+      -webkit-app-region: no-drag;
+    }
+    .float-stat b { color: #4ade80; font-size: 13px; }
+    .float-stat .warn { color: #FA5151; }
+    #float-refresh {
+      -webkit-app-region: no-drag;
+      margin-top: 8px;
+      text-align: center;
+    }
+    #float-refresh button {
+      background: rgba(74,222,128,0.15);
+      border: 1px solid rgba(74,222,128,0.3);
+      color: #4ade80;
+      padding: 3px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 11px;
+      transition: all 0.15s;
+    }
+    #float-refresh button:hover { background: rgba(74,222,128,0.3); }
+    #float-progress {
+      margin-top: 6px;
+      height: 3px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      overflow: hidden;
+      -webkit-app-region: no-drag;
+    }
+    #float-progress-bar {
+      height: 100%;
+      background: #4ade80;
+      border-radius: 2px;
+      transition: width 0.5s ease;
+    }
+  </style>
+</head>
+<body>
+  <div id="float-container">
+    <div id="float-title">
+      📚 iDBetter
+      <button id="float-close" title="关闭悬浮窗">✕</button>
+    </div>
+    <div class="float-stat">
+      <span>📝 待复习</span>
+      <b class="warn" id="float-review">-</b>
+    </div>
+    <div class="float-stat">
+      <span>✅ 今日完成</span>
+      <b id="float-today">-</b>
+    </div>
+    <div class="float-stat">
+      <span>⏱️ 今日学习</span>
+      <b id="float-time">-</b>
+    </div>
+    <div id="float-progress">
+      <div id="float-progress-bar" style="width:0%;"></div>
+    </div>
+    <div id="float-refresh">
+      <button id="btn-open-app">打开 iDBetter</button>
+    </div>
+  </div>
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    function formatTime(seconds) {
+      if (!seconds || seconds <= 0) return '0分钟';
+      var h = Math.floor(seconds / 3600);
+      var m = Math.round((seconds % 3600) / 60);
+      if (h > 0 && m > 0) return h + 'h ' + m + 'm';
+      if (h > 0) return h + '小时';
+      return Math.max(1, m) + '分钟';
+    }
+
+    ipcRenderer.on('float:update', (event, data) => {
+      document.getElementById('float-review').textContent = data.reviewCount || 0;
+      document.getElementById('float-today').textContent = data.todayCompleted || 0;
+      document.getElementById('float-time').textContent = formatTime(data.todaySeconds || 0);
+      var pct = data.totalCards > 0 ? Math.round((data.todayCompleted / data.totalCards) * 100) : 0;
+      document.getElementById('float-progress-bar').style.width = pct + '%';
+    });
+
+    document.getElementById('float-close').addEventListener('click', () => {
+      ipcRenderer.send('float:close');
+    });
+
+    document.getElementById('btn-open-app').addEventListener('click', () => {
+      ipcRenderer.send('float:openApp');
+    });
+
+    // Auto-update every 30 seconds
+    setInterval(() => { ipcRenderer.send('float:requestUpdate'); }, 30000);
+    ipcRenderer.send('float:requestUpdate');
+  </script>
+</body>
+</html>
