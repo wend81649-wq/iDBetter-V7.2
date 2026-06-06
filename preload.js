@@ -111,5 +111,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateFloatingWindow: () => ipcRenderer.invoke('float:updateData'),
   onFloatingWindowClosed: (callback) => {
     ipcRenderer.on('float:closed', () => callback());
+  },
+  // Floating window internal communication (used by floating-window.html)
+  floatClose: () => ipcRenderer.send('float:close'),
+  floatOpenApp: () => ipcRenderer.send('float:openApp'),
+  floatRequestUpdate: () => ipcRenderer.send('float:requestUpdate'),
+  onFloatUpdate: (callback) => {
+    ipcRenderer.on('float:update', (event, data) => callback(data));
   }
 });

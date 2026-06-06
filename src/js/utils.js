@@ -1053,3 +1053,37 @@ Utils.aiGenerateQuiz = async function(cardContent, title, count) {
   } catch(e) { /* parse error */ }
   throw new Error('AI 返回格式异常，请重试');
 };
+
+// ⑩ AI 智能挖空
+Utils.aiSmartBlanks = async function(cardContent, title, existingBlanks) {
+  existingBlanks = existingBlanks || [];
+  var existingRanges = existingBlanks.map(function(b) {
+    return '[' + b.start + '-' + b.end + '] ' + cardContent.substring(b.start, b.end);
+  }).join(', ');
+  var systemMsg = '你是智能挖空助手。分析文本中的关键知识点词汇/短语，返回推荐的挖空位置。\n规则：\n1. 优先挖掉核心概念、关键术语、重要人名/地名/数字\n2. 每100字约挖3-5个空\n3. 每个空的长度建议2-8个字\n4. 返回纯JSON数组：[{"start":开始位置,"end":结束位置,"text":"原文","reason":"挖空理由"}]';
+  var userMsg = '请分析以下文本，推荐挖空位置：\n\n标题：' + (title || '无标题') + '\n内容：\n' + cardContent.substring(0, 4000);
+  if (existingRanges) userMsg += '\n\n已有挖空：' + existingRanges + '\n请不要与已有挖空重复。';
+  var result = await Utils.aiChat([
+    { role: 'system', content: systemMsg }, { role: 'user', content: userMsg }
+  ], { temperature: 0.3, maxTokens: 2000 });
+  try {
+    var jsonMatch = result.match(/\[[\s\S]*\]/);
+    if (jsonMatch) {
+      var parsed = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.filter(function(b) { return typeof b.start === 'number' && typeof b.end === 'number' && b.start < b.end && b.end <= cardContent.length; });
+      }
+    }
+  } catch(e) {}
+  throw new Error('AI 返回格式异常，请重试');
+};
+
+// ⑪ AI 跟读评分
+Utils.aiScoreReading = async function(originalText, recognizedText) {
+  var systemMsg = '你是语音跟读评分助手。对比朗读与原文返回评分(0-100)。\n同音/近音字不严重，漏读扣分重。\n返回JSON：{"score":数字,"comment":"评语","fluency":"流畅/一般/生涩","errors":[{"original":"原文","spoken":"朗读","type":"同音/错读/漏读/多读","severity":"minor/moderate/major"}]}';
+  var result = await Utils.aiChat([
+    { role: 'system', content: systemMsg }, { role: 'user', content: '原文：' + originalText + '\n朗读：' + recognizedText }
+  ], { temperature: 0.3, maxTokens: 500 });
+  try { var m = result.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); } catch(e) {}
+  return { score: 80, comment: '（AI评分暂不可用）' };
+};

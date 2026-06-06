@@ -75,9 +75,34 @@ const App = {
         window.electronAPI.openFloatingWindow().catch(() => {});
       }, 2000); // Delay to let main window fully load
     }
+    // V7.2: Periodic float window data sync
+    this._startFloatUpdateInterval();
     // V7.2: Restore color preset theme
     this._restoreColorPreset();
     await this.checkLogin();
+  },
+
+  // V7.2: Push data to floating window every 15 seconds
+  _floatUpdateInterval: null,
+  _startFloatUpdateInterval() {
+    if (this._floatUpdateInterval) clearInterval(this._floatUpdateInterval);
+    this._floatUpdateInterval = setInterval(() => {
+      if (localStorage.getItem('floatWindowEnabled') === '1' && Store.data) {
+        try {
+          var today = new Date().toISOString().split('T')[0];
+          var cards = Store.getCards();
+          var reviewCount = Store.getReviewCount();
+          var todayCompleted = cards.filter(function(c) {
+            return c.blanks && c.blanks.length > 0 && c.blanks.every(function(b) { return b.lastCorrectDate === today; });
+          }).length;
+          var todaySeconds = Store.getTodayStudySeconds();
+          window.electronAPI.updateFloatingWindow({
+            reviewCount: reviewCount, todayCompleted: todayCompleted,
+            todaySeconds: todaySeconds, totalCards: cards.length
+          });
+        } catch(e) { /* silent */ }
+      }
+    }, 15000);
   },
 
   // V7.2: Restore color preset from localStorage

@@ -457,32 +457,94 @@ const StudyPage = {
       this._saveArchive();
     });
 
-    // V7: Global Enter key — jump to next wrong answer when all blanks are done
+    // V7.2: Full keyboard shortcuts (customizable)
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      // Only active in dictation mode, not when an input is focused
-      if (this._mode !== 'dictation') return;
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
-      // Only when the study page is visible (content area has study elements)
+      // Only when the study page is visible
       if (!document.getElementById('study-text-container')) return;
-      // Check if all blanks have been revealed (all placeholders gone)
-      const placeholders = document.querySelectorAll('.blank-wrapper.blank-placeholder');
-      if (placeholders.length > 0) return;
-      // Need wrong answers to jump to
-      if (StudyPage._wrongAnswerIndices.size === 0) return;
+      const sortedBlanks = this._getSortedBlanks();
 
-      e.preventDefault();
-      const wrongList = [...StudyPage._wrongAnswerIndices].sort((a, b) => a - b);
-      if (wrongList.length === 0) return;
+      // Get customizable shortcut keys
+      const getKey = (id, def) => {
+        if (typeof SettingsPage !== 'undefined' && SettingsPage.getShortcut) {
+          return SettingsPage.getShortcut(id, def);
+        }
+        return def;
+      };
 
-      // Find next wrong answer after current position (wrap around)
-      let nextWrong = wrongList.find(idx => idx > StudyPage._currentBlankIndex);
-      if (nextWrong === undefined) {
-        nextWrong = wrongList[0]; // wrap to first
+      const keyReveal = getKey('reveal', 'Space');
+      const keyPrev = getKey('prev', 'ArrowLeft');
+      const keyNext = getKey('next', 'ArrowRight');
+      const keyExit = getKey('exit', 'Escape');
+      const keySubmit = getKey('submit', 'Enter');
+
+      // Space/自定义 → toggle answer visibility for current blank
+      if (e.key === keyReveal) {
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+        e.preventDefault();
+        if (sortedBlanks.length === 0) return;
+        let target = this._currentBlankIndex;
+        if (target < 0 || target >= sortedBlanks.length) target = 0;
+        if (this._sessionRevealed.has(target)) {
+          this._sessionRevealed.delete(target);
+          this._revertBlankToPlaceholder(target);
+        } else {
+          this._sessionRevealed.add(target);
+          this._revealBlankInline(target);
+        }
+        this._saveArchive();
+        const progressEl = document.getElementById('blank-progress');
+        if (progressEl && sortedBlanks.length > 0) {
+          progressEl.textContent = `${target + 1} / ${sortedBlanks.length}`;
+        }
+        return;
       }
-      StudyPage.navigateToBlank(nextWrong);
-      // Auto-activate input for retry
-      setTimeout(() => StudyPage._activateInputForBlank(nextWrong), 150);
+
+      // ArrowLeft → previous blank
+      if (e.key === keyPrev) {
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+        e.preventDefault();
+        if (sortedBlanks.length === 0 || this._currentBlankIndex <= 0) return;
+        const newIdx = this._currentBlankIndex - 1;
+        if (this._mode === 'recite') this._sessionRevealed.add(newIdx);
+        this.updateActiveBlank(newIdx);
+        return;
+      }
+
+      // ArrowRight → next blank
+      if (e.key === keyNext) {
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+        e.preventDefault();
+        if (sortedBlanks.length === 0 || this._currentBlankIndex >= sortedBlanks.length - 1) return;
+        const newIdx = this._currentBlankIndex + 1;
+        if (this._mode === 'recite') this._sessionRevealed.add(newIdx);
+        this.updateActiveBlank(newIdx);
+        return;
+      }
+
+      // Escape → exit fullscreen
+      if (e.key === keyExit) {
+        if (document.body.classList.contains('study-maximized')) {
+          e.preventDefault();
+          this._onStudyMaximizeRestore();
+          return;
+        }
+      }
+
+      // Enter → submit answer (in dictation mode) or jump to wrong answer
+      if (e.key === keySubmit) {
+        if (this._mode !== 'dictation') return;
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+        const placeholders = document.querySelectorAll('.blank-wrapper.blank-placeholder');
+        if (placeholders.length > 0) return;
+        if (StudyPage._wrongAnswerIndices.size === 0) return;
+        e.preventDefault();
+        const wrongList = [...StudyPage._wrongAnswerIndices].sort((a, b) => a - b);
+        if (wrongList.length === 0) return;
+        let nextWrong = wrongList.find(idx => idx > StudyPage._currentBlankIndex);
+        if (nextWrong === undefined) nextWrong = wrongList[0];
+        StudyPage.navigateToBlank(nextWrong);
+        setTimeout(() => StudyPage._activateInputForBlank(nextWrong), 150);
+      }
     });
   },
 
@@ -1155,19 +1217,26 @@ const StudyPage = {
 
     // Show loading
     Utils.showToast('⏳ AI 正在生成题目...', '');
+    let overlayClosed = false;
     const overlay = Utils.showModal('🎯 AI 智能出题',
       '<div style="text-align:center;padding:30px;"><p style="font-size:14px;color:var(--text-secondary);">⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:var(--text-hint);margin-top:8px;">这可能需要 5-15 秒</p></div>',
-      function() {}, '取消');
+      function() { overlayClosed = true; }, '取消');
     this._quizOverlay = overlay;
+    // Ensure close button properly tracks closure
+    const loadingCloseBtn = overlay.querySelector('.modal-close');
+    if (loadingCloseBtn) {
+      loadingCloseBtn.onclick = function() { overlayClosed = true; overlay.remove(); };
+    }
 
     try {
       const questions = await Utils.aiGenerateQuiz(card.content, card.title, 5);
+      if (overlayClosed || !overlay.parentNode) return;
       this._quizData = questions;
       this._quizIndex = 0;
       this._quizAnswers = new Array(questions.length).fill(null);
       this._renderQuizQuestion(overlay);
     } catch(err) {
-      if (overlay && overlay.parentNode) {
+      if (!overlayClosed && overlay && overlay.parentNode) {
         const body = overlay.querySelector('.modal-body');
         if (body) {
           body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败，请重试') + '</div>';
@@ -1176,6 +1245,9 @@ const StudyPage = {
         if (footer) {
           footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
         }
+        // Make sure close button works
+        const errCloseBtn = overlay.querySelector('.modal-close');
+        if (errCloseBtn) errCloseBtn.onclick = function() { overlay.remove(); };
       }
     }
   },
@@ -1332,17 +1404,17 @@ const StudyPage = {
         }
       });
 
-      // Override confirm button to show results
+      // Confirm button → show results
       var confirmBtn = footer.querySelector('.confirm-btn');
       if (confirmBtn) {
         confirmBtn.addEventListener('click', function() {
           self._showQuizResults(overlay);
         });
-        // Also override the overlay click-away and close button
-        var closeBtn = overlay.querySelector('.modal-close');
-        if (closeBtn) {
-          closeBtn.onclick = function() { self._showQuizResults(overlay); };
-        }
+      }
+      // Close button (✕) always closes normally — never redirects
+      var closeBtn = overlay.querySelector('.modal-close');
+      if (closeBtn) {
+        closeBtn.onclick = function() { overlay.remove(); };
       }
     }
   },

@@ -11,10 +11,10 @@
       background: transparent;
       overflow: hidden;
       user-select: none;
-      -webkit-app-region: drag;
       height: 100vh;
     }
     #float-container {
+      -webkit-app-region: drag;
       background: linear-gradient(135deg, #1a1a2e, #16213e);
       border: 1px solid rgba(74,222,128,0.4);
       border-radius: 12px;
@@ -114,7 +114,13 @@
     </div>
   </div>
   <script>
-    const { ipcRenderer } = require('electron');
+    // Use preload API (contextIsolation safe)
+    var api = window.electronAPI;
+    if (!api) {
+      document.getElementById('float-review').textContent = 'ERR';
+      document.getElementById('float-today').textContent = 'ERR';
+      document.getElementById('float-time').textContent = 'preload未加载';
+    }
 
     function formatTime(seconds) {
       if (!seconds || seconds <= 0) return '0分钟';
@@ -125,25 +131,32 @@
       return Math.max(1, m) + '分钟';
     }
 
-    ipcRenderer.on('float:update', (event, data) => {
-      document.getElementById('float-review').textContent = data.reviewCount || 0;
-      document.getElementById('float-today').textContent = data.todayCompleted || 0;
-      document.getElementById('float-time').textContent = formatTime(data.todaySeconds || 0);
-      var pct = data.totalCards > 0 ? Math.round((data.todayCompleted / data.totalCards) * 100) : 0;
-      document.getElementById('float-progress-bar').style.width = pct + '%';
+    // Listen for data updates from main process
+    if (api && api.onFloatUpdate) {
+      api.onFloatUpdate(function(data) {
+        document.getElementById('float-review').textContent = data.reviewCount || 0;
+        document.getElementById('float-today').textContent = data.todayCompleted || 0;
+        document.getElementById('float-time').textContent = formatTime(data.todaySeconds || 0);
+        var pct = data.totalCards > 0 ? Math.round((data.todayCompleted / data.totalCards) * 100) : 0;
+        document.getElementById('float-progress-bar').style.width = pct + '%';
+      });
+    }
+
+    document.getElementById('float-close').addEventListener('click', function() {
+      if (api && api.floatClose) api.floatClose();
     });
 
-    document.getElementById('float-close').addEventListener('click', () => {
-      ipcRenderer.send('float:close');
-    });
-
-    document.getElementById('btn-open-app').addEventListener('click', () => {
-      ipcRenderer.send('float:openApp');
+    document.getElementById('btn-open-app').addEventListener('click', function() {
+      if (api && api.floatOpenApp) api.floatOpenApp();
     });
 
     // Auto-update every 30 seconds
-    setInterval(() => { ipcRenderer.send('float:requestUpdate'); }, 30000);
-    ipcRenderer.send('float:requestUpdate');
+    setInterval(function() {
+      if (api && api.floatRequestUpdate) api.floatRequestUpdate();
+    }, 30000);
+
+    // Initial data request
+    if (api && api.floatRequestUpdate) api.floatRequestUpdate();
   </script>
 </body>
 </html>

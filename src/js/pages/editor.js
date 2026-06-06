@@ -502,6 +502,8 @@ const EditorPage = {
           <button class="btn btn-sm" id="et-dashed-hint"
                   style="${this._dashedHintMode ? 'background:var(--primary);color:white;' : 'background:var(--bg-card);'}">💡 ${I18n.t('dashedHint')}</button>
           <button class="btn btn-secondary btn-sm" id="btn-smart-blank">🤖 ${I18n.t('smartBlank')}</button>
+          <!-- V7.2: AI smart blanks -->
+          <button class="btn btn-sm" id="btn-ai-blank" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-weight:500;">🤖 AI 挖空</button>
           <!-- V7.2: Markdown preview toggle -->
           <button class="btn btn-sm" id="btn-toggle-markdown" style="background:var(--bg-card);font-family:Consolas,monospace;" title="Markdown渲染预览">📝 MD</button>
           <span style="width:1px;height:20px;background:var(--border);"></span>
@@ -659,6 +661,12 @@ const EditorPage = {
     const smartBtn = document.getElementById('btn-smart-blank');
     if (smartBtn) {
       smartBtn.addEventListener('click', () => this.showSmartBlankModal(card));
+    }
+
+    // ---- V7.2: AI Smart Blanks ----
+    const aiBlankBtn = document.getElementById('btn-ai-blank');
+    if (aiBlankBtn) {
+      aiBlankBtn.addEventListener('click', () => this._showAISmartBlanks(card));
     }
 
     // ---- V7.2: Markdown preview toggle ----
@@ -1628,6 +1636,50 @@ const EditorPage = {
         restoreScroll();
         setTimeout(restoreScroll, 100);
       });
+    }
+  },
+
+  // V7.2: AI Smart Blanks
+  async _showAISmartBlanks(card) {
+    if (!Utils.isAdvancedMode()) { Utils.showToast('请先在设置中开启高级模式','error'); return; }
+    if (!Utils.isAIConfigured()) { Utils.showToast('请先在设置中配置 AI API Key','error'); return; }
+    if (!card.content || card.content.trim().length < 20) { Utils.showToast('文本内容太短，至少需要20字','error'); return; }
+
+    Utils.showToast('⏳ AI 正在分析并推荐挖空位置...','');
+    var self = this;
+    try {
+      var suggestions = await Utils.aiSmartBlanks(card.content, card.title, card.blanks || []);
+      if (!suggestions || suggestions.length === 0) { Utils.showToast('AI 未找到合适的挖空位置，请尝试手动挖空','error'); return; }
+
+      // Show suggestions in a modal for user to accept/reject
+      var itemsHtml = suggestions.map(function(item, i) {
+        var text = card.content.substring(item.start, item.end);
+        return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-light);">' +
+          '<input type="checkbox" id="ai-blank-'+i+'" checked data-start="'+item.start+'" data-end="'+item.end+'">' +
+          '<label for="ai-blank-'+i+'" style="flex:1;font-size:13px;cursor:pointer;">' +
+            '<span style="background:var(--primary);color:white;padding:1px 8px;border-radius:3px;font-weight:500;">'+Utils.escapeHtml(text)+'</span>' +
+            (item.reason ? ' <span style="font-size:11px;color:var(--text-hint);">— '+Utils.escapeHtml(item.reason)+'</span>' : '') +
+          '</label></div>';
+      }).join('');
+
+      Utils.showModal('🤖 AI 推荐挖空 ('+suggestions.length+'处)',
+        '<p style="font-size:12px;color:var(--text-hint);margin-bottom:8px;">勾选要应用的挖空位置：</p>' +
+        '<div style="max-height:50vh;overflow-y:auto;margin-bottom:12px;">'+itemsHtml+'</div>',
+        async function(overlay) {
+          var checks = overlay.querySelectorAll('input[type="checkbox"]:checked');
+          var newBlanks = [];
+          checks.forEach(function(cb) {
+            newBlanks.push({ start: parseInt(cb.dataset.start), end: parseInt(cb.dataset.end), correctCount: 0, wrongCount: 0, lastCorrectDate: null });
+          });
+          if (newBlanks.length > 0) {
+            var allBlanks = (card.blanks || []).concat(newBlanks).sort(function(a, b) { return a.start - b.start; });
+            await Store.updateCard(card.id, { blanks: allBlanks });
+            Utils.showToast('✅ 已添加 '+newBlanks.length+' 个AI挖空','success');
+            self.renderEditMode();
+          }
+        }, '应用选中('+suggestions.length+'个)');
+    } catch(err) {
+      Utils.showToast('❌ '+Utils.escapeHtml(err.message||'AI挖空失败'),'error');
     }
   },
 

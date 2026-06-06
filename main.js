@@ -572,16 +572,29 @@ function createWindow() {
     mainWindow.webContents.send('fullscreen-changed', false);
   });
 
-  // V7.2: Close to tray instead of quitting
+  // V7.2: Close dialog — ask user to minimize to tray or quit
   mainWindow.on('close', (event) => {
     if (tray && !app.isQuitting) {
       event.preventDefault();
-      mainWindow.hide();
-      // Show tray balloon on first minimize
-      tray.displayBalloon({
+      const result = dialog.showMessageBoxSync(mainWindow, {
+        type: 'question',
         title: 'iDBetter',
-        content: '应用已最小化到系统托盘，右键托盘图标可退出'
+        message: '是否退出 iDBetter？',
+        detail: '你可以选择最小化到系统托盘（后台运行），或彻底退出程序。',
+        buttons: ['最小化到托盘', '退出程序', '取消'],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true
       });
+      if (result === 0) {
+        // Minimize to tray
+        mainWindow.hide();
+      } else if (result === 1) {
+        // Quit
+        app.isQuitting = true;
+        mainWindow.close();
+      }
+      // result === 2: Cancel — do nothing
     }
   });
 
@@ -670,7 +683,12 @@ function createFloatingWindow() {
     // Position at bottom-right of screen
     const { width: sw, height: sh } = screen.getPrimaryDisplay().workArea;
     floatingWindow.setPosition(sw - 210, sh - 250);
+    // Request initial data
+    updateFloatingWindow();
   });
+
+  // V7.2 Fix: Disable system right-click menu on floating window
+  floatingWindow.hookWindowMessage(0x007B, () => { floatingWindow.setEnabled(false); floatingWindow.setEnabled(true); });
 
   floatingWindow.on('closed', () => {
     floatingWindow = null;
@@ -684,24 +702,39 @@ function createFloatingWindow() {
 function updateFloatingWindow() {
   if (!floatingWindow || !mainWindow) return;
 
+  // Try to pull data from main window's renderer
   mainWindow.webContents.executeJavaScript(`
     (function() {
-      var Store = window.Store;
-      if (!Store || !Store.data) return null;
-      var today = new Date().toISOString().split('T')[0];
-      var cards = Store.getCards();
-      var reviewCount = Store.getReviewCount();
-      var todayCompleted = cards.filter(function(c) {
-        return c.blanks && c.blanks.length > 0 && c.blanks.every(function(b) { return b.lastCorrectDate === today; });
-      }).length;
-      var todaySeconds = Store.getTodayStudySeconds();
-      return { reviewCount: reviewCount, todayCompleted: todayCompleted, todaySeconds: todaySeconds, totalCards: cards.length };
+      try {
+        var Store = window.Store;
+        if (!Store || !Store.data) return null;
+        var today = new Date().toISOString().split('T')[0];
+        var cards = Store.getCards();
+        var reviewCount = 0;
+        try { reviewCount = Store.getReviewCount(); } catch(e) {}
+        var todayCompleted = 0;
+        try {
+          todayCompleted = cards.filter(function(c) {
+            return c.blanks && c.blanks.length > 0 && c.blanks.every(function(b) { return b.lastCorrectDate === today; });
+          }).length;
+        } catch(e) {}
+        var todaySeconds = 0;
+        try { todaySeconds = Store.getTodayStudySeconds(); } catch(e) {}
+        return { reviewCount: reviewCount, todayCompleted: todayCompleted, todaySeconds: todaySeconds, totalCards: cards.length };
+      } catch(e) { return null; }
     })()
   `).then(data => {
-    if (data && floatingWindow) {
+    if (data && floatingWindow && !floatingWindow.isDestroyed()) {
       floatingWindow.webContents.send('float:update', data);
     }
   }).catch(() => {});
+}
+
+// Called by renderer to push data directly to floating window
+function pushToFloatingWindow(data) {
+  if (floatingWindow && !floatingWindow.isDestroyed()) {
+    floatingWindow.webContents.send('float:update', data);
+  }
 }
 
 // ===================== IPC Handlers =====================
@@ -1409,9 +1442,14 @@ function setupIPC() {
     return floatingWindow !== null && !floatingWindow.isDestroyed();
   });
 
-  // Update floating window data when main window is active
-  ipcMain.handle('float:updateData', () => {
-    updateFloatingWindow();
+  // Update floating window data — can receive data from renderer or pull
+  ipcMain.handle('float:updateData', (event, data) => {
+    if (data) {
+      // Renderer pushed data directly
+      pushToFloatingWindow(data);
+    } else {
+      updateFloatingWindow();
+    }
     return true;
   });
 }
@@ -1429,6 +1467,42 @@ function copyDirSync(src, dest) {
       fs.copyFileSync(srcPath, destPath);
     }
   }
+}
+
+// V7.2 Fix: Single instance lock — prevent duplicate app launch
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (event, commandLine, workingDirectory) => {
+    // Someone tried to run a second instance — show dialog
+    if (mainWindow) {
+      if (mainWindow.isVisible()) {
+        mainWindow.focus();
+      } else {
+        // Window is hidden (in tray) — ask user
+        dialog.showMessageBox(mainWindow, {
+          type: 'question',
+          title: 'iDBetter 已在运行',
+          message: 'iDBetter 已在系统托盘中运行',
+          detail: '你想要打开已有窗口，还是新建一个学习窗口？',
+          buttons: ['打开已有窗口', '新建窗口', '取消'],
+          defaultId: 0,
+          cancelId: 2,
+          noLink: true
+        }).then(result => {
+          if (result.response === 0) {
+            // Open existing window
+            mainWindow.show();
+            mainWindow.focus();
+          } else if (result.response === 1) {
+            // Create new window
+            createWindow();
+          }
+        });
+      }
+    }
+  });
 }
 
 app.whenReady().then(() => {
