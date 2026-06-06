@@ -341,6 +341,92 @@ const HelpPage = {
           </div>
         </div>
 
+        <!-- V7.2: Advanced Mode & AI Features -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🔬 高级模式与 AI 助手（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+
+            <p style="margin-bottom:12px;"><strong>🔬 开启高级模式</strong></p>
+            <p style="margin-bottom:16px;">在设置页「高级模式」开关下方，可以配置 AI API 参数。需要填写：API 端点地址（兼容 OpenAI 格式）、API Key、模型名称。推荐使用 gpt-4o-mini（性价比最高）。配置保存在本地浏览器存储中，不会上传到任何服务器。</p>
+
+            <p style="margin-bottom:12px;"><strong>🤖 AI 解释术语</strong></p>
+            <p style="margin-bottom:16px;">在学习页面，当填空被显示答案后，答案旁边会出现 🤖 和 📝 小图标。点击 🤖 可以让 AI 解释这个词语的含义（结合上下文）。适合遇到不认识的词汇时快速查阅。</p>
+
+            <p style="margin-bottom:12px;"><strong>📝 AI 生成例句</strong></p>
+            <p style="margin-bottom:16px;">点击填空答案旁的 📝 图标，AI 会生成 2-3 个包含该词语的实用例句，帮助学习者通过语境理解词汇用法。</p>
+
+            <p style="margin-bottom:12px;"><strong>🎯 AI 智能出题</strong></p>
+            <p style="margin-bottom:16px;">学习页面底部工具栏有「🎯 AI 智能出题」按钮。点击后 AI 会根据当前卡片内容自动生成 5 道选择题（含解析）。你可以逐题作答，系统会统计正确率并显示详细结果。适合学完一张卡片后自测掌握程度。全屏学习模式同样支持此功能。</p>
+
+            <p style="margin-bottom:12px;"><strong>⚠️ 注意事项</strong></p>
+            <p style="margin-bottom:16px;">AI 功能需要联网使用，每次调用会消耗你的 API 额度。建议使用性价比高的模型（如 gpt-4o-mini 或 deepseek-chat）以控制成本。API Key 仅保存在本地，不会上传到任何第三方服务器。</p>
+
+          </div>
+        </div>
+
+        <!-- V7.2: FSRS Smart Review -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🧠 FSRS 智能复习排程（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">FSRS（Free Spaced Repetition Scheduler）是一种基于记忆科学的智能复习算法。不同于传统的固定间隔（如第1/3/7/15天复习），FSRS 会根据你每次的回答表现动态调整复习时间。</p>
+
+            <p style="margin-bottom:12px;"><strong>评分体系</strong></p>
+            <p style="margin-bottom:16px;">每次回答后系统自动打分：4分=一次答对、3分=重试答对、2分=混淆字/近似正确、1分=完全错误。FSRS 根据这些评分计算每个填空的难度（Difficulty）和稳定性（Stability），从而推算最佳复习时间。</p>
+
+            <p style="margin-bottom:12px;"><strong>四状态卡片</strong></p>
+            <p style="margin-bottom:16px;">🆕 新卡片（New）→ 📖 学习中（Learning）→ ✅ 已掌握（Review）→ 🔄 重学中（Relearning）。你可以在设置页的 FSRS 卡片中查看各状态的卡片数量、平均稳定性和平均难度。</p>
+
+            <p style="margin-bottom:12px;"><strong>遗忘曲线</strong></p>
+            <p style="margin-bottom:16px;">FSRS 基于遗忘曲线原理，在记忆即将消退时安排复习，以达到最佳记忆效果。你不需要手动设置复习间隔，系统会自动优化。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: System Tray & Status Bar -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">📌 系统托盘与状态栏（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+
+            <p style="margin-bottom:12px;"><strong>系统托盘最小化</strong></p>
+            <p style="margin-bottom:16px;">点击关闭按钮后，iDBetter 不会退出，而是最小化到系统托盘（任务栏右下角）。右键点击托盘图标可显示窗口或退出程序。这样可以保持 iDBetter 在后台运行，不占用任务栏空间。</p>
+
+            <p style="margin-bottom:12px;"><strong>侧边栏状态角标</strong></p>
+            <p style="margin-bottom:16px;">左侧导航栏底部新增状态栏，显示待复习卡片数（红色）和今日已完成卡片数（绿色），让学习进度一目了然。</p>
+
+          </div>
+        </div>
+
+        <!-- V7.2: Keyboard Shortcuts -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">⌨️ 快捷键系统（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">学习过程中可以使用以下快捷键提升效率：</p>
+            <div style="margin-bottom:16px;line-height:2.2;">
+              <div><b>空格</b> — 显示/隐藏当前填空答案</div>
+              <div><b>← 左箭头</b> — 切换到上一个填空</div>
+              <div><b>→ 右箭头</b> — 切换到下一个填空</div>
+              <div><b>Esc</b> — 退出全屏学习模式</div>
+              <div><b>Enter</b> — 提交答案 / 所有填空完成后跳到错题位置</div>
+            </div>
+            <p style="font-size:12px;color:var(--text-hint);">快捷键详情可在设置页「快捷键设置」卡片中查看。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Dictation Smart Correction -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">✏️ 默写智能纠错（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">默写模式下，系统会智能识别中文常见混淆字（如「的/得/地」「在/再」「做/作」等 30+ 对），并给出温馨的区分提示。混淆字答错时显示橙色 ⚠ 标记和提示，而不是硬性错误，帮助你更精准地掌握汉字用法。</p>
+          </div>
+        </div>
+
+        <!-- V7.2: Dark Mode Follow System -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🌓 暗色跟随系统（V7.2 新增）</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+            <p style="margin-bottom:12px;">在设置页暗色模式下方勾选「跟随系统自动切换」，iDBetter 会根据你的操作系统主题设置自动切换暗色/亮色模式。勾选后手动切换将被禁用，取消勾选即可恢复手动控制。</p>
+          </div>
+        </div>
+
         <!-- FAQ -->
         <div class="card">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">${I18n.t('helpFAQ')}</h3>
