@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self' data:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self' data:; connect-src 'self' https: http:;">
   <title>iDBetter - 背诵模式</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -89,6 +89,31 @@
     #bottom-bar button.primary:hover { background: #22c55e; }
     @keyframes blink { 0%,100% { box-shadow: 0 0 8px rgba(74,222,128,0.6); } 50% { box-shadow: none; } }
     .blink { animation: blink 0.3s ease 2; border-radius: 4px; }
+
+    /* Modal & Toast styles (for AI features) */
+    .modal-overlay { position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center; }
+    .modal { background:#1e293b;border:1px solid #444;border-radius:12px;padding:24px;min-width:380px;max-width:550px;max-height:80vh;overflow-y:auto;width:90%; }
+    .modal-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:16px; }
+    .modal-header h3 { color:#e0e0e0;font-size:16px;margin:0; }
+    .modal-close { background:transparent;border:none;color:#888;font-size:20px;cursor:pointer; }
+    .modal-body { margin-bottom:16px;color:#ccc;font-size:14px; }
+    .modal-footer { display:flex;justify-content:flex-end;gap:8px; }
+    .toast { position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:2000;box-shadow:0 4px 12px rgba(0,0,0,0.4);animation:slideUp 0.3s ease; }
+    .toast.success { background:#07C160; }
+    .toast.error { background:#FA5151; }
+    @keyframes slideUp { from{opacity:0;transform:translateX(-50%) translateY(20px);} to{opacity:1;transform:translateX(-50%) translateY(0);} }
+    .btn { display:inline-block;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:14px;border:1px solid #555;background:#2a2a4a;color:#ccc;transition:all 0.15s; }
+    .btn:hover { background:#3a3a5a; }
+    .btn-primary { background:#4ade80;color:#1a1a2e;border:none;font-weight:500; }
+    .btn-primary:hover { background:#22c55e; }
+    .btn-secondary { background:#2a2a4a;color:#ccc;border:1px solid #444; }
+    .btn-secondary:hover { background:#3a3a5a; }
+    .btn-sm { padding:4px 12px;font-size:12px; }
+    .input { padding:8px 10px;background:#0f172a;border:1px solid #444;border-radius:6px;color:#e0e0e0;font-size:13px;outline:none; }
+    .input:focus { border-color:#4ade80; }
+    .flex { display:flex; }
+    .flex-col { flex-direction:column; }
+    .gap-md { gap:12px; }
   </style>
 </head>
 <body>
@@ -107,6 +132,7 @@
     <button id="btn-reveal" style="background:#4ade80;color:#1a1a2e;border:none;font-weight:600;font-size:15px;padding:8px 20px;border-radius:6px;box-shadow:0 2px 8px rgba(74,222,128,0.3);">👁 显示答案</button>
     <button id="btn-toggle-all">📄 全部显示</button>
     <button class="primary" id="btn-exit2">退出背诵</button>
+    <button id="btn-ai-quiz" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-weight:500;font-size:13px;padding:8px 16px;border-radius:6px;cursor:pointer;display:none;">🎯 AI 智能出题</button>
   </div>
 
   <!-- Answer input modal -->
@@ -123,6 +149,11 @@
     </div>
   </div>
 
+  <!-- Modal & Toast containers for AI features -->
+  <div id="modal-container"></div>
+  <div id="toast-container"></div>
+
+  <script src="js/utils.js"></script>
   <script src="js/study-fullscreen.js"></script>
 </body>
 </html>

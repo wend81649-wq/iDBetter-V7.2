@@ -272,7 +272,7 @@ const SettingsPage = {
           </div>
         </div>
 
-        <!-- V7.2: Advanced Mode -->
+        <!-- V7.2: Advanced Mode + AI Settings -->
         <div class="card mb-md">
           <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;">
             <div>
@@ -284,8 +284,42 @@ const SettingsPage = {
               <span class="toggle-slider"></span>
             </label>
           </div>
-          <div id="advanced-mode-note" style="display:${Utils.isAdvancedMode()?'':'none'};font-size:12px;color:var(--text-hint);padding:8px 0;border-top:1px solid var(--border-light);">
-            ⚠️ AI 功能需要联网并使用你自己的 API 额度。API Key 仅保存在本地，不会上传到任何服务器。
+          <div id="advanced-mode-panel" style="display:${Utils.isAdvancedMode()?'':'none'};border-top:1px solid var(--border-light);padding-top:8px;">
+            <div style="font-size:12px;color:var(--text-hint);margin-bottom:12px;">
+              ⚠️ AI 功能需要联网并使用你自己的 API 额度。API Key 仅保存在本地，不会上传到任何服务器。
+            </div>
+            <!-- AI API Configuration -->
+            <div style="background:var(--bg-main);border-radius:8px;padding:12px;margin-bottom:8px;">
+              <div style="font-size:13px;font-weight:600;margin-bottom:10px;">🤖 AI API 配置</div>
+              ${(() => {
+                const aiCfg = Utils.getAIConfig();
+                return `
+                <div style="margin-bottom:8px;">
+                  <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">API 端点地址</label>
+                  <input type="text" class="input" id="ai-endpoint" value="${Utils.escapeHtml(aiCfg.endpoint)}" placeholder="https://api.openai.com/v1/chat/completions" style="width:100%;font-size:12px;">
+                  <div style="font-size:10px;color:var(--text-hint);margin-top:2px;">兼容 OpenAI 接口格式，支持第三方代理</div>
+                </div>
+                <div style="margin-bottom:8px;">
+                  <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">API Key</label>
+                  <div style="display:flex;gap:8px;">
+                    <input type="password" class="input" id="ai-apikey" value="${Utils.escapeHtml(aiCfg.apiKey)}" placeholder="sk-..." style="flex:1;font-size:12px;">
+                    <button class="btn btn-text btn-sm" id="btn-toggle-apikey-vis" style="font-size:18px;padding:0 4px;min-width:32px;" title="显示/隐藏">👁</button>
+                  </div>
+                  <div style="font-size:10px;color:var(--text-hint);margin-top:2px;">密钥仅保存在浏览器本地存储中</div>
+                </div>
+                <div style="margin-bottom:10px;">
+                  <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">模型名称</label>
+                  <input type="text" class="input" id="ai-model" value="${Utils.escapeHtml(aiCfg.model)}" placeholder="gpt-4o-mini" style="width:100%;font-size:12px;">
+                  <div style="font-size:10px;color:var(--text-hint);margin-top:2px;">推荐: gpt-4o-mini（性价比最高）| deepseek-chat | gpt-3.5-turbo</div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <button class="btn btn-primary btn-sm" id="btn-save-ai-config">💾 保存配置</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-test-ai-connection">🔗 测试连接</button>
+                  <span id="ai-test-result" style="font-size:12px;"></span>
+                </div>
+                `;
+              })()}
+            </div>
           </div>
         </div>
 
@@ -607,6 +641,44 @@ const SettingsPage = {
       document.getElementById('setting-ui-card-bg').value = '#FFFFFF';
       document.getElementById('setting-ui-text').value = '#111111';
       this.saveUIColors();
+    });
+
+    // ---- V7.2: AI API Configuration handlers ----
+    document.getElementById('btn-save-ai-config')?.addEventListener('click', () => {
+      const apiKey = document.getElementById('ai-apikey')?.value.trim() || '';
+      const endpoint = document.getElementById('ai-endpoint')?.value.trim() || 'https://api.openai.com/v1/chat/completions';
+      const model = document.getElementById('ai-model')?.value.trim() || 'gpt-4o-mini';
+      Utils.saveAIConfig({ apiKey, endpoint, model });
+      Utils.showToast('✅ AI 配置已保存', 'success');
+    });
+
+    document.getElementById('btn-test-ai-connection')?.addEventListener('click', async () => {
+      // Save current config first
+      const apiKey = document.getElementById('ai-apikey')?.value.trim() || '';
+      const endpoint = document.getElementById('ai-endpoint')?.value.trim() || 'https://api.openai.com/v1/chat/completions';
+      const model = document.getElementById('ai-model')?.value.trim() || 'gpt-4o-mini';
+      Utils.saveAIConfig({ apiKey, endpoint, model });
+
+      const resultEl = document.getElementById('ai-test-result');
+      if (resultEl) {
+        resultEl.textContent = '⏳ 测试中...';
+        resultEl.style.color = 'var(--text-hint)';
+      }
+      const result = await Utils.aiTestConnection();
+      if (resultEl) {
+        resultEl.textContent = result.success ? '✅ ' + result.message : '❌ ' + result.message;
+        resultEl.style.color = result.success ? '#07C160' : '#FA5151';
+      }
+    });
+
+    document.getElementById('btn-toggle-apikey-vis')?.addEventListener('click', () => {
+      const input = document.getElementById('ai-apikey');
+      const btn = document.getElementById('btn-toggle-apikey-vis');
+      if (input && btn) {
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        btn.textContent = isHidden ? '🙈' : '👁';
+      }
     });
 
   },
@@ -976,8 +1048,8 @@ const SettingsPage = {
   // ---- V7.2: Advanced Mode ----
   toggleAdvancedMode(enabled) {
     Utils.setAdvancedMode(enabled);
-    const noteEl = document.getElementById('advanced-mode-note');
-    if (noteEl) noteEl.style.display = enabled ? '' : 'none';
+    const panelEl = document.getElementById('advanced-mode-panel');
+    if (panelEl) panelEl.style.display = enabled ? '' : 'none';
     Utils.showToast(enabled ? '🔬 高级模式已开启 — AI 助手等功能已启用' : '高级模式已关闭', 'success');
   },
 

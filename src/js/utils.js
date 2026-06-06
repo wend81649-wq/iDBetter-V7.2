@@ -833,3 +833,160 @@ Utils.fsrsGetStats = function(cards) {
     avgStability: stabilityCount > 0 ? (avgStability / stabilityCount) : 0
   };
 };
+
+// ==================== V7.2: AI Service ====================
+// Direct renderer-process fetch to OpenAI-compatible API
+// API Key stored in localStorage, never touches main process
+
+// Get AI configuration from localStorage
+Utils.getAIConfig = function() {
+  try {
+    const config = JSON.parse(localStorage.getItem('aiConfig') || '{}');
+    return {
+      apiKey: config.apiKey || '',
+      endpoint: config.endpoint || 'https://api.openai.com/v1/chat/completions',
+      model: config.model || 'gpt-4o-mini'
+    };
+  } catch(e) {
+    return { apiKey: '', endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' };
+  }
+};
+
+// Save AI configuration to localStorage
+Utils.saveAIConfig = function(config) {
+  localStorage.setItem('aiConfig', JSON.stringify({
+    apiKey: config.apiKey || '',
+    endpoint: config.endpoint || 'https://api.openai.com/v1/chat/completions',
+    model: config.model || 'gpt-4o-mini'
+  }));
+};
+
+// Check if AI is configured (API key set and advanced mode on)
+Utils.isAIConfigured = function() {
+  if (!Utils.isAdvancedMode()) return false;
+  const config = Utils.getAIConfig();
+  return !!(config.apiKey && config.endpoint);
+};
+
+// Test AI connection — returns {success, message, model?}
+Utils.aiTestConnection = async function() {
+  const config = Utils.getAIConfig();
+  if (!config.apiKey) return { success: false, message: '请先设置 API Key' };
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + config.apiKey
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [{ role: 'user', content: 'Hi' }],
+        max_tokens: 5
+      }),
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      return { success: false, message: errData.error?.message || ('HTTP ' + response.status + ' ' + response.statusText) };
+    }
+    const data = await response.json();
+    return { success: true, message: '连接成功', model: data.model || config.model };
+  } catch(e) {
+    return { success: false, message: e.name === 'AbortError' ? '连接超时，请检查网络或端点地址' : (e.message || '连接失败') };
+  }
+};
+
+// Core: send chat completion request
+Utils.aiChat = async function(messages, options) {
+  options = options || {};
+  const config = Utils.getAIConfig();
+  if (!config.apiKey) throw new Error('请先在设置中配置 AI API Key');
+
+  const controller = new AbortController();
+  const timeoutMs = options.timeout || 30000;
+  const timeout = setTimeout(function() { controller.abort(); }, timeoutMs);
+
+  try {
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + config.apiKey
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: messages,
+        temperature: options.temperature !== undefined ? options.temperature : 0.7,
+        max_tokens: options.maxTokens || 2000
+      }),
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      var errData = null;
+      try { errData = await response.json(); } catch(ignore) {}
+      throw new Error((errData && errData.error && errData.error.message) ? errData.error.message : ('API 请求失败 (HTTP ' + response.status + ')'));
+    }
+
+    var data = await response.json();
+    return data.choices[0].message.content;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+// ===== AI Features =====
+
+// ⑩ AI 解释填空术语
+Utils.aiExplainTerm = async function(term, context) {
+  var systemMsg = '你是 iDBetter 学习助手。用户在学习一段文本，需要你解释其中的关键词/短语。请用简洁的中文解释，不超过120字。如果该词有多种含义，优先解释在上下文中最相关的意思。直接给出解释，不要寒暄。';
+  var userMsg = context
+    ? '请解释词语"' + term + '"。它出现在以下上下文中：\n\n"' + context + '"\n\n请结合上下文给出准确解释。'
+    : '请解释词语"' + term + '"的含义。';
+
+  return await Utils.aiChat([
+    { role: 'system', content: systemMsg },
+    { role: 'user', content: userMsg }
+  ], { temperature: 0.5, maxTokens: 300 });
+};
+
+// ⑪ AI 生成例句
+Utils.aiGenerateExamples = async function(term, context) {
+  var systemMsg = '你是 iDBetter 学习助手。请为指定词语生成2-3个实用的例句，帮助学习者理解该词的用法。每个例句一行，用"• "开头。直接给出例句，不要其他说明。';
+  var userMsg = context
+    ? '请为"' + term + '"生成例句。它出现在上下文中："' + context + '"'
+    : '请为"' + term + '"生成例句。';
+
+  return await Utils.aiChat([
+    { role: 'system', content: systemMsg },
+    { role: 'user', content: userMsg }
+  ], { temperature: 0.8, maxTokens: 500 });
+};
+
+// ⑫ AI 智能出题 — 根据卡片内容生成选择题
+Utils.aiGenerateQuiz = async function(cardContent, title, count) {
+  count = count || 5;
+  var systemMsg = '你是 iDBetter 的智能出题助手。根据提供的文本内容生成选择题（4个选项A/B/C/D）。每道题包含：题干、4个选项、正确答案、简要解析。请严格输出纯JSON数组格式：\n[{"question":"题干","options":["A. 选项1","B. 选项2","C. 选项3","D. 选项4"],"answer":"A","explanation":"解析"}]';
+  var userMsg = '根据以下文本生成' + count + '道选择题：\n\n标题：' + (title || '无标题') + '\n内容：\n' + cardContent.substring(0, 3000);
+
+  var result = await Utils.aiChat([
+    { role: 'system', content: systemMsg },
+    { role: 'user', content: userMsg }
+  ], { temperature: 0.8, maxTokens: 3000 });
+
+  // Try to parse JSON from response
+  try {
+    var jsonMatch = result.match(/\[[\s\S]*\]/);
+    if (jsonMatch) {
+      var parsed = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch(e) { /* parse error */ }
+  throw new Error('AI 返回格式异常，请重试');
+};

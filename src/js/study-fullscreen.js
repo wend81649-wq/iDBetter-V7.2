@@ -25,6 +25,13 @@ const FullscreenStudy = {
       this._currentIdx = this._blanks.length > 0 ? 0 : -1;
 
       document.getElementById('title-text').textContent = this._title || '背诵模式';
+
+      // V7.2: Show AI quiz button if advanced mode is on
+      const aiQuizBtn = document.getElementById('btn-ai-quiz');
+      if (aiQuizBtn && typeof Utils !== 'undefined' && Utils.isAdvancedMode && Utils.isAdvancedMode()) {
+        aiQuizBtn.style.display = '';
+      }
+
       this.render();
       this.bindEvents();
     });
@@ -138,6 +145,11 @@ const FullscreenStudy = {
       }
     });
 
+    // V7.2: AI Quiz button
+    document.getElementById('btn-ai-quiz')?.addEventListener('click', () => {
+      this._showAIQuiz();
+    });
+
     // Answer modal
     document.getElementById('answer-cancel')?.addEventListener('click', () => {
       document.getElementById('answer-modal').style.display = 'none';
@@ -221,6 +233,223 @@ const FullscreenStudy = {
     this._currentIdx = idx;
     this.render();
     this.scrollToBlank(idx);
+  },
+
+  // ========== V7.2: AI Smart Quiz ==========
+  _quizData: null,
+  _quizIndex: 0,
+  _quizAnswers: null,
+
+  async _showAIQuiz() {
+    if (typeof Utils === 'undefined' || !Utils.isAdvancedMode || !Utils.isAdvancedMode()) {
+      Utils.showToast('请先在设置中开启高级模式', 'error');
+      return;
+    }
+    if (!Utils.isAIConfigured || !Utils.isAIConfigured()) {
+      Utils.showToast('请先在设置中配置 AI API Key', 'error');
+      return;
+    }
+    if (!this._content) return;
+
+    var self = this;
+    Utils.showToast('⏳ AI 正在生成题目...', '');
+    var overlay = Utils.showModal('🎯 AI 智能出题',
+      '<div style="text-align:center;padding:30px;"><p>⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:#888;margin-top:8px;">这可能需要 5-15 秒</p></div>',
+      function() {}, '取消');
+
+    try {
+      var questions = await Utils.aiGenerateQuiz(self._content, self._title, 5);
+      self._quizData = questions;
+      self._quizIndex = 0;
+      self._quizAnswers = new Array(questions.length).fill(null);
+      self._renderQuizQuestion(overlay);
+    } catch(err) {
+      var body = overlay.querySelector('.modal-body');
+      if (body) {
+        body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败，请重试') + '</div>';
+      }
+      var footer = overlay.querySelector('.modal-footer');
+      if (footer) {
+        footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
+      }
+    }
+  },
+
+  _renderQuizQuestion: function(overlay) {
+    if (!overlay) return;
+    var q = this._quizData[this._quizIndex];
+    if (!q) return;
+    var total = this._quizData.length;
+    var idx = this._quizIndex;
+    var self = this;
+
+    var body = overlay.querySelector('.modal-body');
+    if (!body) return;
+
+    body.innerHTML =
+      '<div style="margin-bottom:8px;font-size:12px;color:#888;">第 ' + (idx + 1) + ' / ' + total + ' 题</div>' +
+      '<div style="font-size:15px;font-weight:600;margin-bottom:16px;line-height:1.6;color:#e0e0e0;">' + Utils.escapeHtml(q.question) + '</div>' +
+      '<div id="quiz-options">' +
+        (q.options || []).map(function(opt, oi) {
+          var letter = String.fromCharCode(65 + oi);
+          return '<div class="quiz-option" data-letter="' + letter + '" style="padding:10px 14px;background:#0f172a;border:2px solid #333;border-radius:8px;cursor:pointer;font-size:14px;color:#ccc;margin-bottom:8px;transition:all 0.15s;">' +
+            '<b>' + letter + '.</b> ' + Utils.escapeHtml(opt.replace(/^[A-D][.、]\s*/, '')) +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      '<div id="quiz-feedback" style="margin-top:12px;display:none;"></div>';
+
+    var footer = overlay.querySelector('.modal-footer');
+    if (footer) {
+      footer.innerHTML =
+        '<button class="btn btn-secondary quiz-prev-btn" ' + (idx === 0 ? 'disabled' : '') + '>◀ 上一题</button>' +
+        '<button class="btn btn-primary quiz-submit-btn" disabled>提交答案</button>';
+    }
+
+    // Option clicks
+    var optionsContainer = body.querySelector('#quiz-options');
+    if (optionsContainer) {
+      optionsContainer.addEventListener('click', function(e) {
+        var optionEl = e.target.closest('.quiz-option');
+        if (!optionEl) return;
+        optionsContainer.querySelectorAll('.quiz-option').forEach(function(el) {
+          el.style.borderColor = '#333'; el.style.background = '#0f172a';
+        });
+        optionEl.style.borderColor = '#4ade80';
+        optionEl.style.background = 'rgba(74,222,128,0.15)';
+        self._quizAnswers[idx] = optionEl.dataset.letter;
+        var submitBtn = footer ? footer.querySelector('.quiz-submit-btn') : null;
+        if (submitBtn) submitBtn.disabled = false;
+      });
+    }
+
+    // Submit button
+    var submitBtn = footer ? footer.querySelector('.quiz-submit-btn') : null;
+    if (submitBtn) {
+      submitBtn.addEventListener('click', function() {
+        self._handleQuizSubmit(overlay, q, idx);
+      });
+    }
+
+    // Prev button
+    var prevBtn = footer ? footer.querySelector('.quiz-prev-btn') : null;
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function() {
+        if (self._quizIndex > 0) {
+          self._quizIndex--;
+          self._renderQuizQuestion(overlay);
+        }
+      });
+    }
+  },
+
+  _handleQuizSubmit: function(overlay, q, idx) {
+    var userAnswer = this._quizAnswers[idx];
+    if (!userAnswer) return;
+    var isCorrect = userAnswer === q.answer;
+    var self = this;
+
+    var feedbackEl = overlay.querySelector('#quiz-feedback');
+    if (feedbackEl) {
+      feedbackEl.style.display = '';
+      if (isCorrect) {
+        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(7,193,96,0.15);border:1px solid #07C160;border-radius:8px;color:#4ade80;font-size:13px;">✅ 正确！' + (q.explanation ? '<br><span style="font-size:12px;color:#a0a0b0;">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
+      } else {
+        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(250,81,81,0.15);border:1px solid #FA5151;border-radius:8px;color:#FA5151;font-size:13px;">❌ 错误！正确答案是 <b>' + Utils.escapeHtml(q.answer) + '</b>' + (q.explanation ? '<br><span style="font-size:12px;color:#a0a0b0;">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
+      }
+    }
+
+    // Highlight correct/wrong
+    var optionsContainer = overlay.querySelector('#quiz-options');
+    if (optionsContainer) {
+      optionsContainer.querySelectorAll('.quiz-option').forEach(function(el) {
+        el.style.pointerEvents = 'none';
+        if (el.dataset.letter === q.answer) {
+          el.style.borderColor = '#07C160';
+          el.style.background = 'rgba(7,193,96,0.2)';
+        } else if (el.dataset.letter === userAnswer && !isCorrect) {
+          el.style.borderColor = '#FA5151';
+          el.style.background = 'rgba(250,81,81,0.15)';
+        }
+      });
+    }
+
+    var isLast = idx >= this._quizData.length - 1;
+    var footer = overlay.querySelector('.modal-footer');
+    if (footer) {
+      footer.innerHTML =
+        '<button class="btn btn-secondary quiz-prev-btn" ' + (idx === 0 ? 'disabled' : '') + '>◀ 上一题</button>' +
+        '<button class="btn btn-secondary quiz-next-btn" ' + (isLast ? 'disabled' : '') + '>下一题 ▶</button>' +
+        '<button class="btn btn-primary confirm-btn">' + (isLast ? '查看结果' : '跳过并查看结果') + '</button>';
+
+      footer.querySelector('.quiz-next-btn')?.addEventListener('click', function() {
+        if (self._quizIndex < self._quizData.length - 1) {
+          self._quizIndex++;
+          self._renderQuizQuestion(overlay);
+        }
+      });
+      footer.querySelector('.quiz-prev-btn')?.addEventListener('click', function() {
+        if (self._quizIndex > 0) {
+          self._quizIndex--;
+          self._renderQuizQuestion(overlay);
+        }
+      });
+      footer.querySelector('.confirm-btn')?.addEventListener('click', function() {
+        self._showQuizResults(overlay);
+      });
+    }
+  },
+
+  _showQuizResults: function(overlay) {
+    if (!overlay) return;
+    var self = this;
+    var total = this._quizData.length;
+    var correctCount = 0;
+    for (var i = 0; i < total; i++) {
+      if (this._quizAnswers[i] === this._quizData[i].answer) correctCount++;
+    }
+    var pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+    var emoji = pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚';
+    var grade = pct >= 80 ? '优秀' : pct >= 60 ? '良好' : '继续加油';
+
+    var body = overlay.querySelector('.modal-body');
+    if (body) {
+      body.innerHTML =
+        '<div style="text-align:center;padding:16px;">' +
+          '<div style="font-size:56px;margin-bottom:12px;">' + emoji + '</div>' +
+          '<div style="font-size:22px;font-weight:700;color:#4ade80;margin-bottom:4px;">' + pct + '%</div>' +
+          '<div style="font-size:16px;color:#e0e0e0;margin-bottom:4px;">' + grade + '</div>' +
+          '<div style="font-size:13px;color:#a0a0b0;margin-bottom:20px;">共 ' + total + ' 题，答对 <b>' + correctCount + '</b> 题</div>' +
+          '<div style="text-align:left;max-height:40vh;overflow-y:auto;">' +
+            this._quizData.map(function(q, i) {
+              var userAns = self._quizAnswers[i];
+              var isCorrect = userAns === q.answer;
+              return '<div style="padding:8px 12px;margin-bottom:6px;background:#0f172a;border-radius:8px;border-left:4px solid ' + (isCorrect ? '#07C160' : '#FA5151') + ';font-size:13px;">' +
+                '<div style="font-weight:500;color:#e0e0e0;">' + (i + 1) + '. ' + Utils.escapeHtml(q.question) + '</div>' +
+                '<div style="color:#a0a0b0;font-size:12px;margin-top:2px;">' +
+                  '你的答案: <b style="color:' + (isCorrect ? '#4ade80' : '#FA5151') + ';">' + (userAns || '未答') + '</b> ' +
+                  (isCorrect ? '✅' : '→ 正确答案: <b style="color:#4ade80;">' + Utils.escapeHtml(q.answer) + '</b>') +
+                '</div>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+        '</div>';
+    }
+
+    var footer = overlay.querySelector('.modal-footer');
+    if (footer) {
+      footer.innerHTML =
+        '<button class="btn btn-secondary quiz-retry-btn">🔄 重新出题</button>' +
+        '<button class="btn btn-primary confirm-btn">关闭</button>';
+      footer.querySelector('.confirm-btn').addEventListener('click', function() { overlay.remove(); });
+      footer.querySelector('.quiz-retry-btn')?.addEventListener('click', function() {
+        overlay.remove();
+        self._showAIQuiz();
+      });
+    }
+
+    var closeBtn = overlay.querySelector('.modal-close');
+    if (closeBtn) { closeBtn.onclick = function() { overlay.remove(); }; }
   }
 };
 
