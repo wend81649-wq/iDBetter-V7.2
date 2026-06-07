@@ -129,111 +129,7 @@ const HomePage = {
         ${recentCardsHtml}
       </div>
 
-      <!-- V7.2: AI Quiz History -->
-      ${this._renderQuizHistory()}
     `;
-  },
-
-  // ===== V7.2: AI Quiz History =====
-  _renderQuizHistory() {
-    var records = Store.getQuizRecords();
-    if (!records || records.length === 0) return '';
-    var html = records.slice(0, 8).map(function(r, i) {
-      var types = (r.questions||[]).reduce(function(a,q){a[q.type||'choice']=(a[q.type||'choice']||0)+1;return a;},{});
-      var typeStr = (types.fill?'📝'+types.fill:'' )+(types.choice?' 🔤'+types.choice:'' )+(types.dictation?' ✏️'+types.dictation:'');
-      return '<div class="card" style="padding:12px;cursor:pointer;border-left:3px solid '+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';margin-bottom:8px;" onclick="HomePage._viewQuizRecord(\''+r.id+'\')">'+
-        '<div style="display:flex;align-items:center;justify-content:space-between;">'+
-          '<div><div style="font-size:13px;font-weight:500;">'+Utils.escapeHtml(r.cardTitle||'未知卡片')+'</div>'+
-          '<div style="font-size:11px;color:var(--text-hint);">'+Utils.formatDate(r.createdAt)+' · '+typeStr+' · '+(r.total||0)+'题</div></div>'+
-          '<div style="text-align:right;"><div style="font-size:16px;font-weight:700;color:'+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';">'+r.score+'/'+r.total+'</div>'+
-          '<div style="font-size:11px;color:var(--text-hint);">'+(r.pct||0)+'%</div></div>'+
-        '</div>'+
-        '<div style="margin-top:6px;display:flex;gap:4px;">'+
-          '<button class="btn btn-text btn-sm" onclick="event.stopPropagation();HomePage._deleteQuizRecord(\''+r.id+'\')" style="font-size:11px;color:#FA5151;">🗑 删除</button>'+
-        '</div>'+
-      '</div>';
-    }).join('');
-
-    var mergeBtn = records.length >= 2 ? '<button class="btn btn-sm" onclick="HomePage._mergeQuizRecords()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-size:12px;">🔄 汇总重新出题</button>' : '';
-
-    return '<div style="margin-top:24px;"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><h3 style="font-size:15px;font-weight:600;">📋 AI 出题记录</h3>'+mergeBtn+'</div>'+
-      html+'</div>';
-  },
-
-  _viewQuizRecord(id) {
-    var r = Store.getQuizRecord(id);
-    if (!r) return;
-    var items = (r.questions||[]).map(function(q,i){
-      var ua = (r.userAnswers||[])[i]||'未答';
-      var isCorrect = q.type==='fill'||q.type==='dictation'
-        ? (ua||'').replace(/\\s+/g,'').toLowerCase() === (q.answer||'').replace(/\\s+/g,'').toLowerCase()
-        : ua === q.answer;
-      return '<div style="padding:8px 12px;margin-bottom:6px;background:var(--bg-main);border-radius:8px;border-left:4px solid '+(isCorrect?'#07C160':'#FA5151')+';font-size:13px;">'+
-        '<div style="font-weight:500;">'+(i+1)+'. '+Utils.escapeHtml((q.type==='fill'?q.sentence:q.type==='dictation'?q.hint:q.question)||'')+'</div>'+
-        '<div style="margin-top:2px;font-size:11px;color:var(--text-hint);">答案: <b style="color:#07C160;">'+Utils.escapeHtml(q.answer||'')+'</b> | 你的: <b style="color:'+(isCorrect?'#07C160':'#FA5151')+';">'+Utils.escapeHtml(ua)+'</b></div>'+
-        (q.explanation?'<div style="font-size:11px;color:var(--text-hint);margin-top:2px;">💡 '+Utils.escapeHtml(q.explanation)+'</div>':'')+
-      '</div>';
-    }).join('');
-    Utils.showModal('📋 出题记录详情',
-      '<div style="margin-bottom:8px;font-size:13px;"><b>'+Utils.escapeHtml(r.cardTitle||'')+'</b> · '+Utils.formatDate(r.createdAt)+' · 得分 '+r.score+'/'+r.total+' ('+(r.pct||0)+'%)</div>'+
-      '<div style="max-height:50vh;overflow-y:auto;">'+items+'</div>',
-      function(){}, '关闭');
-  },
-
-  _deleteQuizRecord(id) {
-    Utils.showModal('确认删除','<p>确定删除这条AI出题记录吗？此操作不可恢复。</p>',function(){
-      Store.deleteQuizRecord(id);
-      App.refresh();
-      Utils.showToast('记录已删除','success');
-    },'确认删除');
-  },
-
-  _mergeQuizRecords() {
-    var records = Store.getQuizRecords();
-    if (records.length < 2) { Utils.showToast('至少需要2条记录才能汇总','error'); return; }
-    var allContent = records.map(function(r){return r.cardTitle+'\\n'+(r.questions||[]).map(function(q){return q.question||q.sentence||q.hint||'';}).join('\\n');}).join('\\n\\n');
-    Utils.showToast('⏳ AI 正在基于'+records.length+'条记录汇总出题...','');
-    var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
-    var self = this;
-    Utils.aiGenerateQuiz(allContent, '汇总出题('+records.length+'条)', qs.count, {fill:qs.fill,choice:qs.choice,dictation:qs.dictation,total:qs.count}).then(function(questions){
-      self._showMergedQuiz(questions);
-    }).catch(function(err){Utils.showToast('❌ '+err.message,'error');});
-  },
-
-  _showMergedQuiz(questions) {
-    var overlay = Utils.showModal('🔄 汇总出题 ('+questions.length+'题)','<div id="merged-quiz-content"></div>',function(){},'关闭');
-    var answers = new Array(questions.length).fill(null);
-    var idx = 0;
-    function renderQ(){
-      if (idx>=questions.length){showResults();return;}
-      var q=questions[idx];var typeLabel=q.type==='fill'?'📝 填空':q.type==='dictation'?'✏️ 默写':'🔤 选择';
-      var body=overlay.querySelector('.modal-body');
-      var qHtml='<div style="font-size:11px;color:var(--text-hint);margin-bottom:6px;">'+typeLabel+' · '+(idx+1)+'/'+questions.length+'</div>';
-      if(q.type==='fill') qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:8px;">'+Utils.escapeHtml(q.sentence||q.question)+'</div>'+(q.hint?'<div style="font-size:12px;color:var(--text-hint);margin-bottom:6px;">💡 '+Utils.escapeHtml(q.hint)+'</div>':'')+'<input type="text" class="input" id="mq-input" placeholder="输入答案" style="width:100%;">';
-      else if(q.type==='dictation') qHtml+='<div style="font-size:13px;color:var(--text-hint);margin-bottom:6px;">📝 '+Utils.escapeHtml(q.hint||'请默写')+'</div>'+(q.context?'<div style="font-size:12px;background:var(--bg-main);padding:6px;border-radius:4px;margin-bottom:6px;">'+Utils.escapeHtml(q.context)+'</div>':'')+'<textarea class="input" id="mq-input" placeholder="在此默写..." style="width:100%;min-height:60px;resize:vertical;"></textarea>';
-      else qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:12px;">'+Utils.escapeHtml(q.question)+'</div><div class="flex flex-col gap-sm" id="mq-options">'+(q.options||[]).map(function(o,oi){return'<div class="mq-opt" data-letter="'+String.fromCharCode(65+oi)+'" style="padding:8px 12px;background:var(--bg-main);border:2px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;">'+Utils.escapeHtml(o)+'</div>';}).join('')+'</div>';
-      if(body)body.innerHTML=qHtml;
-      var footer=overlay.querySelector('.modal-footer');
-      if(footer)footer.innerHTML='<button class="btn btn-secondary" id="mq-prev-btn" '+(idx===0?'disabled':'')+'>◀</button><button class="btn btn-primary" id="mq-next-btn">'+(idx>=questions.length-1?'查看结果':'下一题 ▶')+'</button>';
-      // Bind events
-      if(q.type==='choice'){
-        var opts=body?.querySelector('#mq-options');
-        if(opts)opts.addEventListener('click',function(e){var el=e.target.closest('.mq-opt');if(!el)return;opts.querySelectorAll('.mq-opt').forEach(function(o){o.style.borderColor='var(--border)';});el.style.borderColor='var(--primary)';answers[idx]=el.dataset.letter;});
-      }
-      document.getElementById('mq-next-btn')?.addEventListener('click',function(){
-        if(q.type==='fill'||q.type==='dictation'){var inp=document.getElementById('mq-input');if(inp)answers[idx]=inp.value.trim();}
-        idx++;renderQ();
-      });
-      document.getElementById('mq-prev-btn')?.addEventListener('click',function(){if(idx>0){idx--;renderQ();}});
-    }
-    function showResults(){
-      var correct=0;questions.forEach(function(q,i){var ua=answers[i]||'';var ca=q.answer||'';if(q.type==='choice'){if(ua===ca)correct++;}else{ua=ua.replace(/\\s+/g,'').toLowerCase();ca=ca.replace(/\\s+/g,'').toLowerCase();if(ua===ca||(ua.length>1&&ca.indexOf(ua)>=0))correct++;}});
-      var pct=Math.round(correct/questions.length*100);
-      var body=overlay.querySelector('.modal-body');if(body)body.innerHTML='<div style="text-align:center;padding:16px;"><div style="font-size:48px;margin-bottom:8px;">'+(pct>=80?'🎉':pct>=60?'👍':'📚')+'</div><div style="font-size:24px;font-weight:700;color:#4ade80;">'+pct+'%</div><div style="font-size:14px;color:var(--text-secondary);">'+correct+'/'+questions.length+' 正确</div></div>';
-      var footer=overlay.querySelector('.modal-footer');if(footer)footer.innerHTML='<button class="btn btn-primary confirm-btn">关闭</button>';
-      overlay.querySelector('.confirm-btn')?.addEventListener('click',function(){overlay.remove();});
-    }
-    renderQ();
   },
 
   // ===== Reward UI Rendering (灵动模式) =====
@@ -264,7 +160,7 @@ const HomePage = {
     const badgeItems = Object.entries(allAchievementDefs).map(([id, def]) => {
       const isUnlocked = unlockedIds.has(id);
       const isNew = (newAchievements || []).includes(id);
-      return `<div class="badge-item ${isUnlocked ? '' : 'locked'}" title="${def.desc}${isUnlocked ? '' : ' (未解锁)'}">
+      return `<div class="badge-item ${isUnlocked ? '' : 'locked'}" title="${def.desc}${isUnlocked ? '' : ' (' + I18n.t('achievementLocked') + ')'}">
         <span class="badge-icon">${isUnlocked ? def.icon : '🔒'}</span>
         <span class="badge-name">${def.name}${isNew ? ' ✨' : ''}</span>
       </div>`;
@@ -276,8 +172,8 @@ const HomePage = {
         <div class="streak-display" style="flex:1;min-width:160px;">
           <span class="streak-fire">${streakEmoji}</span>
           <div>
-            <div style="font-size:18px;font-weight:700;color:#FF6B35;">${streak.current} 天</div>
-            <div style="font-size:11px;color:var(--text-hint);">连续学习 · 最佳 ${streak.longest || 0} 天</div>
+            <div style="font-size:18px;font-weight:700;color:#FF6B35;">${I18n.t('streakDays', { days: streak.current })}</div>
+            <div style="font-size:11px;color:var(--text-hint);">${I18n.t('streakLabel')} · ${I18n.t('streakBest')} ${I18n.t('streakDays', { days: streak.longest || 0 })}</div>
           </div>
         </div>
         <div class="level-display" style="flex:1.5;min-width:200px;">
@@ -290,35 +186,50 @@ const HomePage = {
             <div class="xp-bar">
               <div class="xp-bar-fill" style="width:${xpPercent}%"></div>
             </div>
-            <div style="font-size:10px;color:var(--text-hint);margin-top:2px;">距下一级还需 ${xpForNext - xpInLevel} XP</div>
+            <div style="font-size:10px;color:var(--text-hint);margin-top:2px;">${I18n.t('nextLevelXP')} ${xpForNext - xpInLevel} XP</div>
           </div>
         </div>
       </div>
 
-      <!-- 学习热力图 -->
-      <div class="card mb-md" style="padding:12px;">
-        <div style="font-size:13px;font-weight:600;margin-bottom:8px;color:var(--text-secondary);">📅 学习热力图（近28天）</div>
-        ${heatmapHtml}
-        <div style="display:flex;align-items:center;gap:4px;margin-top:4px;font-size:10px;color:var(--text-hint);justify-content:flex-end;">
-          <span>少</span>
-          <span style="width:12px;height:12px;border-radius:2px;background:var(--border-light);"></span>
-          <span style="width:12px;height:12px;border-radius:2px;background:rgba(7,193,96,0.15);"></span>
-          <span style="width:12px;height:12px;border-radius:2px;background:rgba(7,193,96,0.3);"></span>
-          <span style="width:12px;height:12px;border-radius:2px;background:rgba(7,193,96,0.5);"></span>
-          <span style="width:12px;height:12px;border-radius:2px;background:rgba(7,193,96,0.75);"></span>
-          <span style="width:12px;height:12px;border-radius:2px;background:rgba(7,193,96,0.95);"></span>
-          <span>多</span>
+      <!-- V7.2: 学习热力图 + 成就徽章 并排布局 -->
+      <div style="display:flex;gap:16px;margin-bottom:16px;">
+        <!-- 左侧：学习热力图 -->
+        <div class="card" style="flex:1;min-width:0;padding:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
+            <div style="font-size:13px;font-weight:600;color:var(--text-secondary);">${I18n.t('heatmapTitle')}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button class="btn btn-text btn-sm" onclick="HomePage._changeHeatmapSize('small')" title="小" style="font-size:12px;padding:1px 4px;">🔹</button>
+              <button class="btn btn-text btn-sm" onclick="HomePage._changeHeatmapSize('medium')" title="中" style="font-size:14px;padding:1px 4px;">🔸</button>
+              <button class="btn btn-text btn-sm" onclick="HomePage._changeHeatmapSize('large')" title="大" style="font-size:16px;padding:1px 4px;">🟦</button>
+              <span style="color:var(--border);margin:0 2px;">|</span>
+              <select onchange="HomePage._changeHeatmapScheme(this.value)" style="font-size:10px;padding:1px 2px;border:1px solid var(--border);border-radius:3px;background:var(--bg-card);color:var(--text-secondary);">
+                <option value="forest">${I18n.t('heatmapSchemeForest')}</option>
+                <option value="ocean">${I18n.t('heatmapSchemeOcean')}</option>
+                <option value="sunset">${I18n.t('heatmapSchemeSunset')}</option>
+                <option value="purple">${I18n.t('heatmapSchemePurple')}</option>
+                <option value="cherry">${I18n.t('heatmapSchemeCherry')}</option>
+                <option value="mint">${I18n.t('heatmapSchemeMint')}</option>
+              </select>
+            </div>
+          </div>
+          ${heatmapHtml}
+          <div style="display:flex;align-items:center;gap:4px;margin-top:4px;font-size:10px;color:var(--text-hint);justify-content:flex-end;">
+            <span>${I18n.t('heatmapLess')}</span>
+            <span style="width:12px;height:12px;border-radius:2px;background:var(--bg-hover);"></span>
+            ${(()=>{var heatSettings={};try{heatSettings=JSON.parse(localStorage.getItem('heatmapSettings')||'{"size":"medium","scheme":"forest"}');}catch(e){heatSettings={scheme:'forest'};}var schemes={forest:['rgba(7,193,96,0.1)','rgba(7,193,96,0.2)','rgba(7,193,96,0.35)','rgba(7,193,96,0.55)','rgba(7,193,96,0.8)'],ocean:['rgba(74,144,217,0.1)','rgba(74,144,217,0.2)','rgba(74,144,217,0.35)','rgba(74,144,217,0.55)','rgba(74,144,217,0.8)'],sunset:['rgba(255,140,0,0.1)','rgba(255,140,0,0.2)','rgba(255,140,0,0.35)','rgba(255,140,0,0.55)','rgba(255,140,0,0.8)'],purple:['rgba(124,58,237,0.1)','rgba(124,58,237,0.2)','rgba(124,58,237,0.35)','rgba(124,58,237,0.55)','rgba(124,58,237,0.8)'],cherry:['rgba(255,107,129,0.1)','rgba(255,107,129,0.2)','rgba(255,107,129,0.35)','rgba(255,107,129,0.55)','rgba(255,107,129,0.8)'],mint:['rgba(13,148,136,0.1)','rgba(13,148,136,0.2)','rgba(13,148,136,0.35)','rgba(13,148,136,0.55)','rgba(13,148,136,0.8)']};var c=schemes[heatSettings.scheme]||schemes.forest;return c.map(function(bg){return'<span style="width:12px;height:12px;border-radius:2px;background:'+bg+';"></span>';}).join('');})()}
+            <span>${I18n.t('heatmapMore')}</span>
+          </div>
         </div>
-      </div>
 
-      <!-- 成就徽章 -->
-      <div class="card mb-md" style="padding:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <div style="font-size:13px;font-weight:600;color:var(--text-secondary);">🏅 成就徽章（${achievements.length}/${Object.keys(allAchievementDefs).length}）</div>
-          ${(newAchievements || []).length > 0 ? `<button class="btn btn-text btn-sm" onclick="Store.clearNewAchievements();App.refresh();" style="color:var(--primary);">收起 🎉</button>` : ''}
-        </div>
-        <div class="badge-showcase">
-          ${badgeItems}
+        <!-- 右侧：成就徽章 -->
+        <div class="card" style="flex:1;min-width:0;padding:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <div style="font-size:13px;font-weight:600;color:var(--text-secondary);">${I18n.t('achievementTitle')}（${achievements.length}/${Object.keys(allAchievementDefs).length}）</div>
+            ${(newAchievements || []).length > 0 ? `<button class="btn btn-text btn-sm" onclick="Store.clearNewAchievements();App.refresh();" style="color:var(--primary);">收起 🎉</button>` : ''}
+          </div>
+          <div class="badge-showcase">
+            ${badgeItems}
+          </div>
         </div>
       </div>
     `;
@@ -330,9 +241,28 @@ const HomePage = {
     const statMap = {};
     dailyStats.forEach(s => { statMap[s.date] = s.studySeconds || 0; });
 
+    // V7.2: Heatmap settings from localStorage
+    var heatSettings = {};
+    try { heatSettings = JSON.parse(localStorage.getItem('heatmapSettings')||'{"size":"medium","scheme":"forest"}'); } catch(e) {}
+    var cellSize = heatSettings.size === 'small' ? 28 : heatSettings.size === 'large' ? 44 : 36;
+    var scheme = heatSettings.scheme || 'forest';
+
+    // V7.2: Multiple color schemes
+    var schemes = {
+      forest:  ['rgba(7,193,96,0.1)','rgba(7,193,96,0.2)','rgba(7,193,96,0.35)','rgba(7,193,96,0.55)','rgba(7,193,96,0.8)'],
+      ocean:   ['rgba(74,144,217,0.1)','rgba(74,144,217,0.2)','rgba(74,144,217,0.35)','rgba(74,144,217,0.55)','rgba(74,144,217,0.8)'],
+      sunset:  ['rgba(255,140,0,0.1)','rgba(255,140,0,0.2)','rgba(255,140,0,0.35)','rgba(255,140,0,0.55)','rgba(255,140,0,0.8)'],
+      purple:  ['rgba(124,58,237,0.1)','rgba(124,58,237,0.2)','rgba(124,58,237,0.35)','rgba(124,58,237,0.55)','rgba(124,58,237,0.8)'],
+      cherry:  ['rgba(255,107,129,0.1)','rgba(255,107,129,0.2)','rgba(255,107,129,0.35)','rgba(255,107,129,0.55)','rgba(255,107,129,0.8)'],
+      mint:    ['rgba(13,148,136,0.1)','rgba(13,148,136,0.2)','rgba(13,148,136,0.35)','rgba(13,148,136,0.55)','rgba(13,148,136,0.8)']
+    };
+    var colors = schemes[scheme] || schemes.forest;
+
     const cells = [];
     const todayDate = new Date();
-    // Show last 4 weeks (28 days)
+    // Show last 4 weeks (28 days), arranged by week
+    var weekRows = [];
+    var currentWeek = [];
     for (let i = 27; i >= 0; i--) {
       const d = new Date(todayDate);
       d.setDate(d.getDate() - i);
@@ -340,17 +270,44 @@ const HomePage = {
       const seconds = statMap[dateStr] || 0;
       let level = 0;
       if (seconds > 0) {
-        if (seconds >= 3600) level = 5;       // 1h+
-        else if (seconds >= 1800) level = 4;   // 30min+
-        else if (seconds >= 900) level = 3;    // 15min+
-        else if (seconds >= 300) level = 2;    // 5min+
+        if (seconds >= 3600) level = 5;
+        else if (seconds >= 1800) level = 4;
+        else if (seconds >= 900) level = 3;
+        else if (seconds >= 300) level = 2;
         else level = 1;
       }
       const isToday = dateStr === today;
-      const dayLabel = d.getDate();
-      cells.push(`<div class="heatmap-cell level-${level}${isToday ? ' today' : ''}" title="${dateStr}: ${Utils.formatStudyTime(seconds)}">${dayLabel}</div>`);
+      var bg = level > 0 ? colors[level-1] : 'var(--bg-hover)';
+      var border = isToday ? '2px solid #FFD700' : '1px solid transparent';
+      currentWeek.push('<div class="heatmap-cell-v2" style="width:'+cellSize+'px;height:'+cellSize+'px;background:'+bg+';border:'+border+';border-radius:4px;cursor:pointer;transition:transform 0.15s,box-shadow 0.15s;" title="'+dateStr+': '+Utils.formatStudyTime(seconds)+'" onmouseenter="this.style.transform=\'scale(1.25)\';this.style.boxShadow=\'0 2px 8px rgba(0,0,0,0.15)\';" onmouseleave="this.style.transform=\'scale(1)\';this.style.boxShadow=\'none\';">'+(cellSize>=32?'<span style="font-size:10px;line-height:'+cellSize+'px;display:block;text-align:center;color:'+(level>=4?'white':'var(--text-hint)')+';">'+d.getDate()+'</span>':'')+'</div>');
+      if (currentWeek.length === 7 || i === 0) {
+        weekRows.push('<div style="display:flex;gap:3px;justify-content:center;">'+currentWeek.join('')+'</div>');
+        currentWeek = [];
+      }
     }
-    return `<div class="heatmap-container">${cells.join('')}</div>`;
+
+    // V7.2: Render as compact week grid with day-of-week labels
+    var dayLabels = I18n.t('weekDaysShort');
+    var labelHtml = cellSize >= 32 ? '<div style="display:flex;gap:3px;justify-content:center;margin-bottom:2px;">'+dayLabels.map(function(l){return '<span style="width:'+cellSize+'px;font-size:9px;color:var(--text-hint);text-align:center;">'+l+'</span>';}).join('')+'</div>' : '';
+
+    return '<div class="heatmap-container-v2" style="text-align:center;">'+labelHtml+weekRows.join('')+'</div>';
+  },
+
+  // V7.2: Change heatmap cell size
+  _changeHeatmapSize(size) {
+    var settings = {};
+    try { settings = JSON.parse(localStorage.getItem('heatmapSettings')||'{"size":"medium","scheme":"forest"}'); } catch(e) {}
+    settings.size = size;
+    localStorage.setItem('heatmapSettings', JSON.stringify(settings));
+    App.refresh();
+  },
+  // V7.2: Change heatmap color scheme
+  _changeHeatmapScheme(scheme) {
+    var settings = {};
+    try { settings = JSON.parse(localStorage.getItem('heatmapSettings')||'{"size":"medium","scheme":"forest"}'); } catch(e) {}
+    settings.scheme = scheme;
+    localStorage.setItem('heatmapSettings', JSON.stringify(settings));
+    App.refresh();
   },
 
   init() {
@@ -464,18 +421,18 @@ const HomePage = {
       setTimeout(() => {
         Utils.showConfetti(15);
         Utils.playCompleteSound();
-        Utils.showToast('🎯 今日目标全部达成！太棒了！', 'success');
+        Utils.showToast(I18n.t('dailyGoalsAllDoneToast'), 'success');
       }, 500);
     }
 
     return `
       <div class="card mb-md" style="border-left:4px solid var(--primary);">
-        <div style="font-size:14px;font-weight:600;margin-bottom:10px;">🎯 今日目标</div>
+        <div style="font-size:14px;font-weight:600;margin-bottom:10px;">${I18n.t('dailyGoalsTitle')}</div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;">
           ${goals.cards > 0 ? `
           <div style="flex:1;min-width:120px;">
             <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-              <span>📝 复习卡片</span>
+              <span>${I18n.t('dailyGoalsCards')}</span>
               <b style="color:${cardsDone ? '#07C160' : 'var(--primary)'};">${todayCompleted}/${goals.cards}</b>
             </div>
             <div style="height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden;">
@@ -486,8 +443,8 @@ const HomePage = {
           ${goals.minutes > 0 ? `
           <div style="flex:1;min-width:120px;">
             <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
-              <span>⏱️ 学习时长</span>
-              <b style="color:${minutesDone ? '#07C160' : 'var(--primary)'};">${Math.floor(todaySeconds / 60)}/${goals.minutes}分钟</b>
+              <span>${I18n.t('dailyGoalsMinutes')}</span>
+              <b style="color:${minutesDone ? '#07C160' : 'var(--primary)'};">${Math.floor(todaySeconds / 60)}/${goals.minutes}${I18n.t('dailyGoalsMinutesUnit')}</b>
             </div>
             <div style="height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden;">
               <div style="height:100%;background:${minutesDone ? '#07C160' : 'var(--primary)'};border-radius:3px;transition:width 0.3s;width:${minutesPct}%;"></div>
@@ -495,7 +452,7 @@ const HomePage = {
           </div>
           ` : ''}
         </div>
-        ${allDone ? '<div style="margin-top:8px;font-size:12px;color:#07C160;font-weight:600;">🏆 今日目标全部达成！</div>' : ''}
+        ${allDone ? '<div style="margin-top:8px;font-size:12px;color:#07C160;font-weight:600;">' + I18n.t('dailyGoalsAllDone') + '</div>' : ''}
       </div>`;
   },
 

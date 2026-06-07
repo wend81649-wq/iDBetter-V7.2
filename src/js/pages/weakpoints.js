@@ -3,11 +3,12 @@
  * 双标签：错题回顾 | 考试记录
  */
 const WeakpointsPage = {
-  _activeTab: 'weakpoints', // 'weakpoints' | 'examHistory'
+  _activeTab: 'weakpoints', // 'weakpoints' | 'examHistory' | 'aiQuizHistory'
 
   render() {
     const tabWeakClass = this._activeTab === 'weakpoints' ? 'tab-active' : '';
     const tabExamClass = this._activeTab === 'examHistory' ? 'tab-active' : '';
+    const tabAIQuizClass = this._activeTab === 'aiQuizHistory' ? 'tab-active' : '';
 
     const tabBar = `
       <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid var(--border);">
@@ -19,14 +20,20 @@ const WeakpointsPage = {
              style="padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:${this._activeTab === 'examHistory' ? 'var(--primary)' : 'var(--text-hint)'};border-bottom:${this._activeTab === 'examHistory' ? '2px solid var(--primary)' : '2px solid transparent'};margin-bottom:-2px;transition:all 0.2s;">
           📋 ${I18n.t('examHistory')}
         </div>
+        <div class="tab-item ${tabAIQuizClass}" data-tab="aiQuizHistory" onclick="WeakpointsPage.switchTab('aiQuizHistory')"
+             style="padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:${this._activeTab === 'aiQuizHistory' ? 'var(--primary)' : 'var(--text-hint)'};border-bottom:${this._activeTab === 'aiQuizHistory' ? '2px solid var(--primary)' : '2px solid transparent'};margin-bottom:-2px;transition:all 0.2s;">
+          🤖 AI出题记录
+        </div>
       </div>
     `;
 
     let contentHtml = '';
     if (this._activeTab === 'weakpoints') {
       contentHtml = this._renderWeakpointsTab();
-    } else {
+    } else if (this._activeTab === 'examHistory') {
       contentHtml = this._renderExamHistoryTab();
+    } else {
+      contentHtml = this._renderAIQuizHistoryTab();
     }
 
     return tabBar + contentHtml;
@@ -41,6 +48,37 @@ const WeakpointsPage = {
 
   _renderWeakpointsTab() {
     const weakPoints = Store.getWeakPoints();
+    // V7.2: AI weekly suggestion
+    var aiSuggestionHtml = '';
+    if (Utils.isAdvancedMode() && Utils.isAIConfigured()) {
+      var cachedSuggestion = '';
+      try {
+        var sugData = JSON.parse(localStorage.getItem('aiWeeklySuggestion')||'{}');
+        var weekKey = new Date().toISOString().split('T')[0].substring(0,7)+'-W'+Math.ceil(new Date().getDate()/7);
+        if (sugData.weekKey === weekKey && sugData.text) {
+          cachedSuggestion = sugData.text;
+        }
+      } catch(e) {}
+      if (cachedSuggestion) {
+        aiSuggestionHtml = '<div class="card mb-md" style="border-left:4px solid #7C3AED;padding:12px;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="font-size:16px;">🧠</span><span style="font-size:13px;font-weight:600;">AI 学习建议</span></div><p style="font-size:12px;color:var(--text-secondary);line-height:1.6;">'+Utils.escapeHtml(cachedSuggestion)+'</p><button class="btn btn-text btn-sm" onclick="WeakpointsPage._refreshAISuggestion()" style="font-size:11px;color:var(--primary);">🔄 刷新建议</button></div>';
+      } else {
+        var getStats = function() {
+          var totalSec = 0, totalAns = 0, correctAns = 0;
+          var stats = Store.getDailyStats(); var now = new Date();
+          for (var i = 0; i < 7; i++) { var d = new Date(now); d.setDate(d.getDate()-i); var ds = d.toISOString().split('T')[0]; var s = stats.find(function(x){return x.date===ds;}); if(s){totalSec+=s.studySeconds||0;totalAns+=s.totalAnswers||0;correctAns+=s.correctAnswers||0;} }
+          var wps = Store.getWeakPoints(); var wa = wps.slice(0,5).map(function(w){return w.text;}).join('、')||'无';
+          return {totalSeconds:totalSec,totalAnswers:totalAns,accuracy:totalAns>0?Math.round(correctAns/totalAns*100):0,weakAreas:wa,streak:Store.getStreak().current||0};
+        };
+        (function(self){
+          var sd = getStats();
+          Utils.aiWeeklySuggestion(sd).then(function(msg){
+            var wk = new Date().toISOString().split('T')[0].substring(0,7)+'-W'+Math.ceil(new Date().getDate()/7);
+            localStorage.setItem('aiWeeklySuggestion',JSON.stringify({weekKey:wk,text:msg}));
+            App.refresh();
+          }).catch(function(){});
+        })(this);
+      }
+    }
     const cards = Store.getCards();
     const totalBlanks = cards.reduce((sum, c) => sum + (c.blanks ? c.blanks.length : 0), 0);
     const avgErrorRate = weakPoints.length > 0
@@ -73,7 +111,6 @@ const WeakpointsPage = {
           <button class="btn btn-primary btn-sm" onclick="WeakpointsPage.reviewWeakPoint('${wp.cardId}', ${wp.blankIndex})">
             ${I18n.t('reviewNow')}
           </button>
-          <button class="btn btn-sm" onclick="event.stopPropagation();WeakpointsPage.aiErrorQuiz()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-size:11px;">🤖 AI错题出题</button>
         </div>
       `).join('');
     } else {
@@ -92,6 +129,9 @@ const WeakpointsPage = {
     const chartHtml = this._renderLearningChart();
 
     return `
+      <!-- V7.2: AI Weekly Suggestion -->
+      ${aiSuggestionHtml}
+
       <!-- 学习趋势图表 -->
       <div class="card mb-md">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
@@ -384,33 +424,145 @@ const WeakpointsPage = {
     Utils.showToast(I18n.t('weakpointsRefreshed'), 'success');
   },
 
-  async reviewWeakPoint(cardId, blankIndex) {
-    StudyPage.openCard(cardId, blankIndex, 'dictation', true);
+  // V7.2: Refresh AI weekly suggestion
+  _refreshAISuggestion() {
+    if (!Utils.isAIConfigured()) { Utils.showToast('请先配置 AI API Key','error'); return; }
+    Utils.showToast('⏳ AI 正在生成学习建议...','');
+    var self = this;
+    var getStats = function() {
+      var totalSec = 0, totalAns = 0, correctAns = 0;
+      var stats = Store.getDailyStats(); var now = new Date();
+      for (var i = 0; i < 7; i++) { var d = new Date(now); d.setDate(d.getDate()-i); var ds = d.toISOString().split('T')[0]; var s = stats.find(function(x){return x.date===ds;}); if(s){totalSec+=s.studySeconds||0;totalAns+=s.totalAnswers||0;correctAns+=s.correctAnswers||0;} }
+      var wps = Store.getWeakPoints(); var wa = wps.slice(0,5).map(function(w){return w.text;}).join('、')||'无';
+      return {totalSeconds:totalSec,totalAnswers:totalAns,accuracy:totalAns>0?Math.round(correctAns/totalAns*100):0,weakAreas:wa,streak:Store.getStreak().current||0};
+    };
+    var sd = getStats();
+    Utils.aiWeeklySuggestion(sd).then(function(msg) {
+      var wk = new Date().toISOString().split('T')[0].substring(0,7)+'-W'+Math.ceil(new Date().getDate()/7);
+      localStorage.setItem('aiWeeklySuggestion', JSON.stringify({weekKey: wk, text: msg}));
+      App.refresh();
+      Utils.showToast('✅ AI学习建议已更新','success');
+    }).catch(function(err) {
+      Utils.showToast('❌ '+Utils.escapeHtml(err.message||'生成失败'),'error');
+    });
   },
 
-  // V7.2: AI error-focused quiz
-  async aiErrorQuiz() {
-    if (!Utils.isAdvancedMode()) { Utils.showToast('请先开启高级模式','error'); return; }
+  async reviewWeakPoint(cardId, blankIndex) {
+    // V7.2 Fix: Use fresh session to avoid conflict with saved archive progress
+    StudyPage.openCardWithMode(cardId, 'dictation', false, blankIndex, true);
+  },
+
+  // ==================== AI出题记录 Tab ====================
+
+  _renderAIQuizHistoryTab() {
+    var records = Store.getQuizRecords();
+    if (!records || records.length === 0) {
+      return '<div class="empty-state"><div class="empty-icon">🤖</div><div class="empty-text">暂无AI出题记录</div><div style="font-size:12px;color:var(--text-hint);">完成AI出题后可在此查看历史记录</div></div>';
+    }
+    var self = this;
+    var html = records.map(function(r, i) {
+      var types = (r.questions||[]).reduce(function(a,q){a[q.type||'choice']=(a[q.type||'choice']||0)+1;return a;},{});
+      var typeStr = (types.fill?'📝'+types.fill:'' )+(types.choice?' 🔤'+types.choice:'' )+(types.dictation?' ✏️'+types.dictation:'');
+      return '<div class="card" style="padding:12px;cursor:pointer;border-left:3px solid '+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';margin-bottom:8px;" onclick="WeakpointsPage._viewAIQuizRecord(\''+r.id+'\')">'+
+        '<div style="display:flex;align-items:center;justify-content:space-between;">'+
+          '<div><div style="font-size:13px;font-weight:500;">'+Utils.escapeHtml(r.cardTitle||'未知卡片')+'</div>'+
+          '<div style="font-size:11px;color:var(--text-hint);">'+Utils.formatDate(r.createdAt)+' · '+typeStr+' · '+(r.total||0)+'题</div></div>'+
+          '<div style="text-align:right;"><div style="font-size:16px;font-weight:700;color:'+(r.pct>=80?'#07C160':r.pct>=60?'#FFC107':'#FA5151')+';">'+r.score+'/'+r.total+'</div>'+
+          '<div style="font-size:11px;color:var(--text-hint);">'+(r.pct||0)+'%</div></div>'+
+        '</div>'+
+        '<div style="margin-top:6px;display:flex;gap:4px;">'+
+          '<button class="btn btn-text btn-sm" onclick="event.stopPropagation();WeakpointsPage._deleteAIQuizRecord(\''+r.id+'\')" style="font-size:11px;color:#FA5151;">🗑 删除</button>'+
+        '</div>'+
+      '</div>';
+    }).join('');
+
+    var mergeBtn = records.length >= 2 ? '<button class="btn btn-sm" onclick="WeakpointsPage._mergeAIQuizRecords()" style="background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;font-size:12px;">🔄 汇总重新出题</button>' : '';
+
+    return '<div><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;"><div><span style="font-size:14px;font-weight:600;">共 ' + records.length + ' 条记录</span></div>'+mergeBtn+'</div>'+
+      '<div style="max-height:500px;overflow-y:auto;">'+html+'</div></div>';
+  },
+
+  _viewAIQuizRecord(id) {
+    var r = Store.getQuizRecord(id);
+    if (!r) return;
+    var items = (r.questions||[]).map(function(q,i){
+      var ua = (r.userAnswers||[])[i]||'未答';
+      var isCorrect = q.type==='fill'||q.type==='dictation'
+        ? (ua||'').replace(/\s+/g,'').toLowerCase() === (q.answer||'').replace(/\s+/g,'').toLowerCase()
+        : ua === q.answer;
+      return '<div style="padding:8px 12px;margin-bottom:6px;background:var(--bg-main);border-radius:8px;border-left:4px solid '+(isCorrect?'#07C160':'#FA5151')+';font-size:13px;">'+
+        '<div style="font-weight:500;">'+(i+1)+'. '+Utils.escapeHtml((q.type==='fill'?q.sentence:q.type==='dictation'?q.hint:q.question)||'')+'</div>'+
+        '<div style="margin-top:2px;font-size:11px;color:var(--text-hint);">答案: <b style="color:#07C160;">'+Utils.escapeHtml(q.answer||'')+'</b> | 你的: <b style="color:'+(isCorrect?'#07C160':'#FA5151')+';">'+Utils.escapeHtml(ua)+'</b></div>'+
+        (q.explanation?'<div style="font-size:11px;color:var(--text-hint);margin-top:2px;">💡 '+Utils.escapeHtml(q.explanation)+'</div>':'')+
+      '</div>';
+    }).join('');
+    Utils.showModal('📋 出题记录详情',
+      '<div style="margin-bottom:8px;font-size:13px;"><b>'+Utils.escapeHtml(r.cardTitle||'')+'</b> · '+Utils.formatDate(r.createdAt)+' · 得分 '+r.score+'/'+r.total+' ('+(r.pct||0)+'%)</div>'+
+      '<div style="max-height:50vh;overflow-y:auto;">'+items+'</div>',
+      function(){}, '关闭');
+  },
+
+  _deleteAIQuizRecord(id) {
+    Utils.showModal('确认删除','<p>确定删除这条AI出题记录吗？此操作不可恢复。</p>',function(){
+      Store.deleteQuizRecord(id);
+      WeakpointsPage._activeTab = 'aiQuizHistory';
+      App.refresh();
+      Utils.showToast('记录已删除','success');
+    },'确认删除');
+  },
+
+  _mergeAIQuizRecords() {
+    var records = Store.getQuizRecords();
+    if (records.length < 2) { Utils.showToast('至少需要2条记录才能汇总','error'); return; }
     if (!Utils.isAIConfigured()) { Utils.showToast('请先配置 AI API Key','error'); return; }
-    var wps = Store.getWeakPoints();
-    if (wps.length === 0) { Utils.showToast('没有薄弱点，无需针对性出题','error'); return; }
-    var errorContent = wps.map(function(wp,i){ return (i+1)+'. 卡片:'+(wp.cardTitle||'')+' 错误词:'+(wp.text||'')+' 错误率:'+(wp.errorRate||0)+'%'; }).join('\n');
-    Utils.showToast('⏳ AI 正在针对薄弱点生成题目...','');
-    try {
-      var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
-      // Generate quiz focused on error content
-      var systemMsg = '你是智能出题助手。用户有以下薄弱环节，请针对性出题帮助巩固。\n返回JSON数组，每题含type(fill/choice/dictation)、对应字段和explanation。';
-      var userMsg = '薄弱点：\n'+errorContent.substring(0,3000)+'\n\n生成'+qs.count+'道针对性练习题。';
-      var result = await Utils.aiChat([{role:'system',content:systemMsg},{role:'user',content:userMsg}],{temperature:0.8,maxTokens:3000});
-      var questions = []; try { var m = result.match(/\[[\s\S]*\]/); if(m) questions = JSON.parse(m[0]); } catch(e){}
-      if (questions.length===0) throw new Error('AI返回为空');
-      // Show quiz
-      StudyPage._quizData = questions;
-      StudyPage._quizIndex = 0;
-      StudyPage._quizAnswers = new Array(questions.length).fill(null);
-      var overlay = Utils.showModal('🎯 错题强化 ('+questions.length+'题)','<div id="err-quiz-content"></div>',function(){},'关闭');
-      // Use a simplified quiz flow
-      StudyPage._renderQuizQuestion(overlay);
-    } catch(err) { Utils.showToast('❌ '+Utils.escapeHtml(err.message||'出题失败'),'error'); }
-  }
+    var allContent = records.map(function(r){return r.cardTitle+'\n'+(r.questions||[]).map(function(q){return q.question||q.sentence||q.hint||'';}).join('\n');}).join('\n\n');
+    Utils.showToast('⏳ AI 正在基于'+records.length+'条记录汇总出题...','');
+    var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
+    var self = this;
+    Utils.aiGenerateQuiz(allContent, '汇总出题('+records.length+'条)', qs.count, {fill:qs.fill,choice:qs.choice,dictation:qs.dictation,total:qs.count}).then(function(questions){
+      self._showMergedQuiz(questions);
+    }).catch(function(err){Utils.showToast('❌ '+err.message,'error');});
+  },
+
+  _showMergedQuiz(questions) {
+    var overlay = Utils.showModal('🔄 汇总出题 ('+questions.length+'题)','<div id="merged-quiz-content"></div>',function(){},'关闭');
+    var answers = new Array(questions.length).fill(null);
+    var idx = 0;
+    var self = this;
+    function renderQ(){
+      if (idx>=questions.length){showResults();return;}
+      var q=questions[idx];var typeLabel=q.type==='fill'?'📝 填空':q.type==='dictation'?'✏️ 默写':'🔤 选择';
+      var body=overlay.querySelector('.modal-body');
+      var qHtml='<div style="font-size:11px;color:var(--text-hint);margin-bottom:6px;">'+typeLabel+' · '+(idx+1)+'/'+questions.length+'</div>';
+      if(q.type==='fill') qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:8px;">'+Utils.escapeHtml(q.sentence||q.question)+'</div>'+(q.hint?'<div style="font-size:12px;color:var(--text-hint);margin-bottom:6px;">💡 '+Utils.escapeHtml(q.hint)+'</div>':'')+'<input type="text" class="input" id="mq-input" placeholder="输入答案" style="width:100%;">';
+      else if(q.type==='dictation') qHtml+='<div style="font-size:13px;color:var(--text-hint);margin-bottom:6px;">📝 '+Utils.escapeHtml(q.hint||'请默写')+'</div>'+(q.context?'<div style="font-size:12px;background:var(--bg-main);padding:6px;border-radius:4px;margin-bottom:6px;">'+Utils.escapeHtml(q.context)+'</div>':'')+'<textarea class="input" id="mq-input" placeholder="在此默写..." style="width:100%;min-height:60px;resize:vertical;"></textarea>';
+      else qHtml+='<div style="font-size:14px;font-weight:600;margin-bottom:12px;">'+Utils.escapeHtml(q.question)+'</div><div class="flex flex-col gap-sm" id="mq-options">'+(q.options||[]).map(function(o,oi){return'<div class="mq-opt" data-letter="'+String.fromCharCode(65+oi)+'" style="padding:8px 12px;background:var(--bg-main);border:2px solid var(--border);border-radius:6px;cursor:pointer;font-size:13px;">'+Utils.escapeHtml(o)+'</div>';}).join('')+'</div>';
+      if(body)body.innerHTML=qHtml;
+      var footer=overlay.querySelector('.modal-footer');
+      if(footer)footer.innerHTML='<button class="btn btn-secondary" id="mq-prev-btn" '+(idx===0?'disabled':'')+'>◀</button><button class="btn btn-primary" id="mq-next-btn">'+(idx>=questions.length-1?'查看结果':'下一题 ▶')+'</button>';
+      if(q.type==='choice'){
+        var opts=body?.querySelector('#mq-options');
+        if(opts)opts.addEventListener('click',function(e){var el=e.target.closest('.mq-opt');if(!el)return;opts.querySelectorAll('.mq-opt').forEach(function(o){o.style.borderColor='var(--border)';});el.style.borderColor='var(--primary)';answers[idx]=el.dataset.letter;});
+      }
+      document.getElementById('mq-next-btn')?.addEventListener('click',function(){
+        if(q.type==='fill'||q.type==='dictation'){var inp=document.getElementById('mq-input');if(inp)answers[idx]=inp.value.trim();}
+        idx++;renderQ();
+      });
+      document.getElementById('mq-prev-btn')?.addEventListener('click',function(){if(idx>0){idx--;renderQ();}});
+    }
+    function showResults(){
+      var correct=0;questions.forEach(function(q,i){var ua=answers[i]||'';var ca=q.answer||'';if(q.type==='choice'){if(ua===ca)correct++;}else{ua=ua.replace(/\s+/g,'').toLowerCase();ca=ca.replace(/\s+/g,'').toLowerCase();if(ua===ca||(ua.length>1&&ca.indexOf(ua)>=0))correct++;}});
+      var pct=Math.round(correct/questions.length*100);
+      var body=overlay.querySelector('.modal-body');if(body)body.innerHTML='<div style="text-align:center;padding:16px;"><div style="font-size:48px;margin-bottom:8px;">'+(pct>=80?'🎉':pct>=60?'👍':'📚')+'</div><div style="font-size:24px;font-weight:700;color:#4ade80;">'+pct+'%</div><div style="font-size:14px;color:var(--text-secondary);">'+correct+'/'+questions.length+' 正确</div><div style="margin-top:12px;"><button class="btn btn-primary" id="mq-save-btn" style="background:#07C160;color:white;border:none;">💾 保存记录</button></div></div>';
+      var footer=overlay.querySelector('.modal-footer');if(footer)footer.innerHTML='<button class="btn btn-primary confirm-btn">关闭</button>';
+      overlay.querySelector('.confirm-btn')?.addEventListener('click',function(){overlay.remove();});
+      document.getElementById('mq-save-btn')?.addEventListener('click',function(){
+        Store.saveQuizRecord({id:'q'+Date.now().toString(36),cardId:'merged',cardTitle:'汇总出题('+questions.length+'题)',createdAt:new Date().toISOString(),questions:questions,userAnswers:answers,score:correct,total:questions.length,pct:pct});
+        Utils.showToast('💾 汇总出题记录已保存','success');
+        var saveBtn=document.getElementById('mq-save-btn');if(saveBtn){saveBtn.disabled=true;saveBtn.textContent='✅ 已保存';}
+      });
+    }
+    renderQ();
+  },
 };
+

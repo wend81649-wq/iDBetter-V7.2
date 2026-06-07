@@ -242,10 +242,20 @@ const Utils = {
 
     overlay.querySelector('.modal-close').addEventListener('click', close);
     overlay.querySelector('.cancel-btn').addEventListener('click', close);
-    overlay.querySelector('.confirm-btn').addEventListener('click', () => {
+    overlay.querySelector('.confirm-btn').addEventListener('click', async () => {
       if (onConfirm) {
-        const result = onConfirm(overlay);
-        if (result !== false) close();
+        try {
+          const result = onConfirm(overlay);
+          if (result instanceof Promise) {
+            const resolved = await result;
+            if (resolved !== false) close();
+          } else if (result !== false) {
+            close();
+          }
+        } catch (err) {
+          console.error('[showModal] onConfirm error:', err);
+          // Don't close on error — let the callback handle error UI itself
+        }
       } else {
         close();
       }
@@ -834,6 +844,26 @@ Utils.fsrsGetStats = function(cards) {
   };
 };
 
+// V7.2: Get FSRS stats for a single card
+Utils.fsrsGetCardStats = function(card) {
+  var totalBlanks = 0, avgStability = 0, avgDifficulty = 0;
+  var stabilityCount = 0, difficultyCount = 0;
+  if (!card || !card.blanks) return {totalBlanks:0,avgStability:0,avgDifficulty:0};
+  totalBlanks = card.blanks.length;
+  for (var i = 0; i < card.blanks.length; i++) {
+    var fsrs = card.blanks[i].fsrs;
+    if (fsrs) {
+      if (fsrs.stability > 0) { avgStability += fsrs.stability; stabilityCount++; }
+      if (fsrs.difficulty > 0) { avgDifficulty += fsrs.difficulty; difficultyCount++; }
+    }
+  }
+  return {
+    totalBlanks: totalBlanks,
+    avgStability: stabilityCount > 0 ? (avgStability / stabilityCount) : 0,
+    avgDifficulty: difficultyCount > 0 ? (avgDifficulty / difficultyCount) : 0
+  };
+};
+
 // ==================== V7.2: Markdown Renderer ====================
 // Basic Markdown-to-HTML converter for card content rendering
 Utils.renderMarkdown = function(text) {
@@ -963,6 +993,28 @@ Utils.aiTestConnection = async function() {
   }
 };
 
+// V7.2: Track cumulative API token usage
+Utils._tokenUsage = (function() {
+  try {
+    return JSON.parse(localStorage.getItem('aiTokenUsage') || '{"prompt":0,"completion":0,"total":0}');
+  } catch(e) { return {prompt:0,completion:0,total:0}; }
+})();
+
+Utils.getTokenUsage = function() { return Utils._tokenUsage; };
+
+Utils.resetTokenUsage = function() {
+  Utils._tokenUsage = {prompt:0,completion:0,total:0};
+  localStorage.setItem('aiTokenUsage', JSON.stringify(Utils._tokenUsage));
+};
+
+Utils._addTokenUsage = function(usage) {
+  if (!usage) return;
+  Utils._tokenUsage.prompt += usage.prompt_tokens || 0;
+  Utils._tokenUsage.completion += usage.completion_tokens || 0;
+  Utils._tokenUsage.total += usage.total_tokens || 0;
+  try { localStorage.setItem('aiTokenUsage', JSON.stringify(Utils._tokenUsage)); } catch(e) {}
+};
+
 // Core: send chat completion request
 Utils.aiChat = async function(messages, options) {
   options = options || {};
@@ -996,6 +1048,10 @@ Utils.aiChat = async function(messages, options) {
     }
 
     var data = await response.json();
+    // V7.2: Track token usage from response
+    if (data.usage) {
+      Utils._addTokenUsage(data.usage);
+    }
     return data.choices[0].message.content;
   } finally {
     clearTimeout(timeout);
@@ -1040,16 +1096,7 @@ Utils.aiGenerateQuiz = async function(cardContent, title, count, typeRatio) {
   var dictCount = totalQ - fillCount - choiceCount;
   if (dictCount < 0) { choiceCount += dictCount; dictCount = 0; }
 
-  // Check cache (24h)
-  var cacheKey = 'aiQuiz_' + (title||'') + '_' + cardContent.substring(0,100).replace(/[^a-zA-Z一-鿿]/g,'');
-  try {
-    var cached = JSON.parse(localStorage.getItem(cacheKey)||'null');
-    if (cached && cached.time && (Date.now()-cached.time<86400000) && cached.questions && cached.questions.length>=totalQ) {
-      return cached.questions.slice(0, totalQ);
-    }
-  } catch(e) {}
-
-  // Build prompts for parallel generation
+  // Build prompts for parallel generation — 每次直接调用AI，不使用缓存
   var tasks = [];
   if (fillCount > 0) {
     tasks.push({ type: 'fill', count: fillCount, prompt: buildPrompt('fill', fillCount, cardContent, title) });
@@ -1061,12 +1108,16 @@ Utils.aiGenerateQuiz = async function(cardContent, title, count, typeRatio) {
     tasks.push({ type: 'dictation', count: dictCount, prompt: buildPrompt('dictation', dictCount, cardContent, title) });
   }
 
-  // Parallel API calls
+  // V7.2: Fast mode — shorter max_tokens for faster response
+  var fastMode = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{}').fastMode;}catch(e){return false;}})();
+  var tokPerQ = fastMode ? 250 : 600;
+
+  // Parallel API calls — each sub-type runs concurrently
   var results = await Promise.all(tasks.map(function(t) {
     return Utils.aiChat([
       { role: 'system', content: t.prompt.system },
       { role: 'user', content: t.prompt.user }
-    ], { temperature: 0.8, maxTokens: 2000 }).then(function(r) {
+    ], { temperature: 0.8, maxTokens: Math.min(t.count * tokPerQ, 2000) }).then(function(r) {
       try { var m = r.match(/\[[\s\S]*\]/); if (m) { var p = JSON.parse(m[0]); return p.map(function(q) { q.type = t.type; return q; }); } } catch(e) {}
       return [];
     }).catch(function() { return []; });
@@ -1075,9 +1126,6 @@ Utils.aiGenerateQuiz = async function(cardContent, title, count, typeRatio) {
   var questions = [];
   results.forEach(function(r) { questions = questions.concat(r); });
   if (questions.length === 0) throw new Error('AI 返回格式异常，请重试');
-
-  // Cache result
-  try { localStorage.setItem(cacheKey, JSON.stringify({ time: Date.now(), questions: questions })); } catch(e) {}
 
   return questions.slice(0, totalQ);
 
@@ -1097,24 +1145,162 @@ Utils.aiGenerateQuiz = async function(cardContent, title, count, typeRatio) {
   }
 };
 
+// ⑫+ 错题聚焦出题 — 一半以上题目针对错题内容，其余来自文本其他部分
+Utils.aiGenerateQuizFocused = async function(cardContent, title, count, typeRatio, wrongContents) {
+  count = count || 8;
+  typeRatio = typeRatio || { fill: 3, choice: 3, dictation: 2, total: 8 };
+  var totalQ = typeRatio.total || count;
+  var fillCount = Math.round(totalQ * (typeRatio.fill || 3) / Math.max(1, (typeRatio.fill||3)+(typeRatio.choice||3)+(typeRatio.dictation||2)));
+  var choiceCount = Math.round(totalQ * (typeRatio.choice || 3) / Math.max(1, (typeRatio.fill||3)+(typeRatio.choice||3)+(typeRatio.dictation||2)));
+  var dictCount = totalQ - fillCount - choiceCount;
+  if (dictCount < 0) { choiceCount += dictCount; dictCount = 0; }
+
+  // More than half questions target wrong content
+  var focusCount = Math.ceil(totalQ * 0.6); // at least 60% focused on wrong content
+  var otherCount = totalQ - focusCount;
+
+  var wrongContentSummary = (wrongContents || []).join('\n---\n');
+
+  // Build prompts
+  var tasks = [];
+  if (fillCount > 0) {
+    tasks.push({ type: 'fill', count: fillCount, prompt: buildFocusedPrompt('fill', fillCount, cardContent, title, wrongContentSummary, focusCount, totalQ) });
+  }
+  if (choiceCount > 0) {
+    tasks.push({ type: 'choice', count: choiceCount, prompt: buildFocusedPrompt('choice', choiceCount, cardContent, title, wrongContentSummary, focusCount, totalQ) });
+  }
+  if (dictCount > 0) {
+    tasks.push({ type: 'dictation', count: dictCount, prompt: buildFocusedPrompt('dictation', dictCount, cardContent, title, wrongContentSummary, focusCount, totalQ) });
+  }
+
+  var fastMode = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{}').fastMode;}catch(e){return false;}})();
+  var tokPerQ = fastMode ? 250 : 600;
+
+  var results = await Promise.all(tasks.map(function(t) {
+    return Utils.aiChat([
+      { role: 'system', content: t.prompt.system },
+      { role: 'user', content: t.prompt.user }
+    ], { temperature: 0.8, maxTokens: Math.min(t.count * tokPerQ, 2000) }).then(function(r) {
+      try { var m = r.match(/\[[\s\S]*\]/); if (m) { var p = JSON.parse(m[0]); return p.map(function(q) { q.type = t.type; return q; }); } } catch(e) {}
+      return [];
+    }).catch(function() { return []; });
+  }));
+
+  var questions = [];
+  results.forEach(function(r) { questions = questions.concat(r); });
+  if (questions.length === 0) throw new Error('AI 返回格式异常，请重试');
+
+  return questions.slice(0, totalQ);
+
+  function buildFocusedPrompt(type, c, content, title, wrongSummary, focusCount, total) {
+    var sys = '';
+    if (type === 'fill') {
+      sys = '你是智能出题助手。根据文本生成填空题。每题包含：原文句子(用___标记挖空位置)、答案、解析。返回JSON：[{"type":"fill","sentence":"含___的句子","answer":"答案","hint":"提示","explanation":"解析"}]';
+    } else if (type === 'choice') {
+      sys = '你是智能出题助手。生成选择题(4选项)。返回JSON：[{"type":"choice","question":"题干","options":["A.","B.","C.","D."],"answer":"A","explanation":"解析"}]';
+    } else if (type === 'dictation') {
+      sys = '你是智能出题助手。生成默写题，给出提示让用户默写原文关键句。返回JSON：[{"type":"dictation","hint":"提示语","answer":"完整默写答案","context":"上下文提示","explanation":"解析"}]';
+    }
+    var usr = '根据文本生成'+c+'道'+ (type==='fill'?'填空':type==='choice'?'选择':'默写')+'题。标题：'+(title||'无')+'\n' +
+      '重要：总共'+total+'道题中至少有'+focusCount+'道必须围绕以下错题知识点出题：\n' +
+      (wrongSummary || '（无错题内容）') + '\n' +
+      '剩余'+(total-focusCount)+'道题可以从文本其他部分随机出题。所有题目不得超出文本范围。\n' +
+      '文本内容：\n' + content.substring(0, 3000);
+    return { system: sys, user: usr };
+  }
+};
+
 // ⑩ AI 智能挖空
-Utils.aiSmartBlanks = async function(cardContent, title, existingBlanks) {
+Utils.aiSmartBlanks = async function(cardContent, title, existingBlanks, userHint) {
   existingBlanks = existingBlanks || [];
   var existingRanges = existingBlanks.map(function(b) {
     return '[' + b.start + '-' + b.end + '] ' + cardContent.substring(b.start, b.end);
   }).join(', ');
-  var systemMsg = '你是智能挖空助手。分析文本中的关键知识点词汇/短语，返回推荐的挖空位置。\n规则：\n1. 优先挖掉核心概念、关键术语、重要人名/地名/数字\n2. 每100字约挖3-5个空\n3. 每个空的长度建议2-8个字\n4. 返回纯JSON数组：[{"start":开始位置,"end":结束位置,"text":"原文","reason":"挖空理由"}]';
+
+  // ============ ① 预处理层：扫描禁止挖空的位置 ============
+  var punctRegex = /[。，！？、；：""''…—（）《》【】,.\!\?\;\:\"\'\(\)\[\]\{\}\s\n\r\t]/g;
+  var punctPositions = [];
+  var m;
+  while ((m = punctRegex.exec(cardContent)) !== null) {
+    punctPositions.push(m.index);
+  }
+  // 常见中文虚词（助词、介词、连词、语气词等）
+  var functionWords = ['的','了','在','是','和','与','或','但','而','且','也','都','就','才','又','还','就','把','被','让','给','向','对','从','到','用','以','为','所','者','之','着','过','得','地','呢','吗','吧','啊','嘛','哦','啦','呀','呵','嗯','唉'];
+  var funcWordPositions = [];
+  for (var i = 0; i < cardContent.length; i++) {
+    var ch = cardContent[i];
+    if (functionWords.indexOf(ch) !== -1) {
+      // Check if this character is part of a meaningful word (heuristic: adjacent to alphanumeric)
+      // For simplicity, mark standalone function characters as forbidden
+      funcWordPositions.push(i);
+    }
+  }
+
+  // Build forbidden position ranges for the prompt
+  var allForbidden = punctPositions.concat(funcWordPositions).sort(function(a,b){return a-b;});
+  var forbiddenRangesStr = '';
+  if (allForbidden.length > 0) {
+    // Deduplicate and group into ranges
+    var dedup = [allForbidden[0]];
+    for (var k = 1; k < allForbidden.length; k++) {
+      if (allForbidden[k] !== allForbidden[k-1]) dedup.push(allForbidden[k]);
+    }
+    // Show first 60 forbidden positions to avoid too-long prompts
+    var showList = dedup.slice(0, 60).map(function(pos) {
+      return pos + '(' + cardContent[pos] + ')';
+    }).join(', ');
+    if (dedup.length > 60) showList += '...等共' + dedup.length + '个位置';
+    forbiddenRangesStr = '\n\n## 🚫 代码预扫描的禁止挖空位置（绝对不能覆盖）：\n[' + showList + ']\n请确保所有挖空的 start 和 end 都不落在这些位置。虚空格换行符也不能挖。';
+  }
+
+  // ============ ② Prompt 层：强化约束 ============
+  var systemMsg = '你是智能挖空助手。分析文本中最值得记忆的知识点，返回推荐的挖空位置。\n\n## ❌ 硬性禁止（违反任何一条则结果作废）：\n1. 绝对禁止挖标点符号(。，！？、；：引号括号省略号破折号)及空格换行\n2. 绝对禁止挖无意义的虚词/助词（的、了、在、是、和、与、或、但、而、且、也、都、就、才、又、还、把、被、让、给、向、对、从、到、用、以、为、所、者、之、着、过、得、地、呢、吗、吧、啊、嘛）\n3. 绝对禁止切割一个完整的词——如果"苹果"应该挖，不能只挖"苹"或"果"\n4. 绝对禁止挖不完整的碎片——挖空文本必须是语义完整的词或短语\n5. 禁止与已有挖空位置重叠（±3字符范围）\n\n## ✅ 挖空策略：\n1. 只挖完整的语义单位（完整词语或短语，不能切割）\n2. 类型均匀分配：核心概念~35%、关键动作~25%、修饰限定~20%、数字/名称~20%\n3. 每100字约3-5个空，每个空长度2-8个字\n4. 均匀分布全文，不要集中一段\n5. 挖掉后应产生"需要回忆"的效果，但不应完全无法推断';
+  if (userHint && userHint.trim()) {
+    systemMsg += '\n\n## ⚠️ 用户约束（最高优先级！逐条检查后返回）：\n' + userHint.trim() + '\n\n要求：\n- "不要挖X" = 绝对不能挖X，即使它是核心概念也要跳过\n- "多挖X" = X占比提升到50%以上\n- "少挖X" = X不超过总挖空数的15%\n- 返回前逐条检查所有约束，过滤违规项';
+  }
+  systemMsg += '\n\n返回纯JSON（不要markdown标记）：\n[{"start":整数,"end":整数,"text":"原文","reason":"理由10字内"}]';
+
   var userMsg = '请分析以下文本，推荐挖空位置：\n\n标题：' + (title || '无标题') + '\n内容：\n' + cardContent.substring(0, 4000);
-  if (existingRanges) userMsg += '\n\n已有挖空：' + existingRanges + '\n请不要与已有挖空重复。';
+  if (existingRanges) userMsg += '\n\n已有挖空（请避开）：' + existingRanges;
+  if (forbiddenRangesStr) userMsg += forbiddenRangesStr;
+
   var result = await Utils.aiChat([
     { role: 'system', content: systemMsg }, { role: 'user', content: userMsg }
-  ], { temperature: 0.3, maxTokens: 2000 });
+  ], { temperature: 0.3, maxTokens: 2000 }, userHint ? { timeout: 60000 } : {});
+
+  // ============ ③ 后处理层：代码验证过滤 ============
   try {
     var jsonMatch = result.match(/\[[\s\S]*\]/);
     if (jsonMatch) {
       var parsed = JSON.parse(jsonMatch[0]);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter(function(b) { return typeof b.start === 'number' && typeof b.end === 'number' && b.start < b.end && b.end <= cardContent.length; });
+        var punctCheckRegex = /[。，！？、；：""''…—（）《》【】,.\!\?\;\:\"\'\(\)\[\]\{\}\s\n\r\t]/;
+        var funcWordCheckRegex = /^[的了在是和与或但而且也都就才又还把被让给向对从到用以所为者之着过得地呢吗吧啊嘛哦啦呀呵嗯唉]+$/;
+        var filtered = parsed.filter(function(b) {
+          // Basic range check
+          if (typeof b.start !== 'number' || typeof b.end !== 'number') return false;
+          if (b.start < 0 || b.end > cardContent.length || b.start >= b.end) return false;
+          var text = cardContent.substring(b.start, b.end);
+          // 过滤纯标点
+          if (punctCheckRegex.test(text)) return false;
+          // 过滤纯虚词
+          if (funcWordCheckRegex.test(text.trim())) return false;
+          // 过滤单个字符（除非是独立的单字实词）
+          if (text.trim().length < 1) return false;
+          // 过滤以虚词开头或结尾的（如"的苹果"、"我的"）
+          var firstChar = text.trim()[0];
+          var lastChar = text.trim()[text.trim().length - 1];
+          var leadingFunc = functionWords.indexOf(firstChar) !== -1;
+          var trailingFunc = functionWords.indexOf(lastChar) !== -1;
+          if (leadingFunc || trailingFunc) return false;
+          // 过滤与已有挖空重叠的
+          for (var i = 0; i < existingBlanks.length; i++) {
+            var eb = existingBlanks[i];
+            if (Math.abs(b.start - eb.start) < 3 || Math.abs(b.end - eb.end) < 3) return false;
+          }
+          return true;
+        });
+        if (filtered.length > 0) return filtered;
       }
     }
   } catch(e) {}

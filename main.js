@@ -476,6 +476,38 @@ function stopTaskbarFlash() {
 
 // ===================== Window Management =====================
 
+// V7.2 Fix: Helper to show both main and floating windows
+// V7.3: Moved to module scope so both tray and IPC handlers can call it
+function showAllWindows() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      // Restore from any state: minimized, hidden, or both
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    // If floating window exists and was hidden (during minimize-to-tray), restore it
+    if (floatingWindow && !floatingWindow.isDestroyed()) {
+      if (floatingWindow.isMinimized()) floatingWindow.restore();
+      floatingWindow.show();
+    }
+    // V7.2 Fix: If floatingWindow was destroyed but should be enabled, recreate it
+    if ((!floatingWindow || floatingWindow.isDestroyed()) && mainWindow && !mainWindow.isDestroyed()) {
+      // Check if floating window was enabled before hiding
+      mainWindow.webContents.executeJavaScript('localStorage.getItem("floatWindowEnabled")')
+        .then(function(val) {
+          if (val === '1') {
+            floatingWindow = null;
+            createFloatingWindow();
+          }
+        })
+        .catch(function() {});
+      }
+  } catch (err) {
+    console.error('[showAllWindows] Error:', err);
+  }
+}
+
 // V7.2: Create system tray icon
 function createTray() {
   if (tray) return;
@@ -498,10 +530,7 @@ function createTray() {
     {
       label: '显示窗口',
       click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        }
+        showAllWindows();
       }
     },
     { type: 'separator' },
@@ -509,6 +538,14 @@ function createTray() {
       label: '退出 iDBetter',
       click: () => {
         app.isQuitting = true;
+        if (floatingWindow && !floatingWindow.isDestroyed()) {
+          floatingWindow.close();
+          floatingWindow = null;
+        }
+        if (tray) {
+          tray.destroy();
+          tray = null;
+        }
         app.quit();
       }
     }
@@ -518,10 +555,7 @@ function createTray() {
 
   // Double-click tray icon to show window
   tray.on('double-click', () => {
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    showAllWindows();
   });
 }
 
@@ -587,11 +621,23 @@ function createWindow() {
         noLink: true
       });
       if (result === 0) {
-        // Minimize to tray
+        // V7.2 Fix: Minimize to tray — hide both main window and floating window
+        if (floatingWindow && !floatingWindow.isDestroyed()) {
+          floatingWindow.hide();
+        }
         mainWindow.hide();
       } else if (result === 1) {
-        // Quit
+        // V7.2 Fix: Quit properly — close all windows, destroy tray, then quit
         app.isQuitting = true;
+        if (floatingWindow && !floatingWindow.isDestroyed()) {
+          floatingWindow.close();
+          floatingWindow = null;
+        }
+        if (tray) {
+          tray.destroy();
+          tray = null;
+        }
+        // Force quit — after destroying tray, close event won't be prevented
         mainWindow.close();
       }
       // result === 2: Cancel — do nothing
@@ -702,7 +748,11 @@ function createFloatingWindow() {
 function updateFloatingWindow() {
   if (!floatingWindow || !mainWindow) return;
 
-  // Try to pull data from main window's renderer
+  // V7.2 Fix: Request data from renderer via IPC instead of executeJavaScript
+  // The renderer will respond via 'float:updateData' IPC handler
+  mainWindow.webContents.send('float:requestData');
+
+  // Also try executeJavaScript as fallback
   mainWindow.webContents.executeJavaScript(`
     (function() {
       try {
@@ -1424,6 +1474,14 @@ function setupIPC() {
       floatingWindow.close();
       floatingWindow = null;
     }
+    // V7.2 Fix: Notify main window to update floatWindowEnabled in localStorage
+    if (mainWindow) {
+      mainWindow.webContents.executeJavaScript(`
+        localStorage.setItem('floatWindowEnabled', '0');
+        var cb = document.getElementById('setting-float-window');
+        if (cb) cb.checked = false;
+      `).catch(() => {});
+    }
   });
 
   ipcMain.on('float:requestUpdate', () => {
@@ -1431,10 +1489,14 @@ function setupIPC() {
   });
 
   ipcMain.on('float:openApp', () => {
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-      mainWindow.webContents.send('navigate', 'home');
+    try {
+      showAllWindows();
+      if (mainWindow && mainWindow.webContents && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('navigate', 'home');
+        mainWindow.focus();
+      }
+    } catch (err) {
+      console.error('[float:openApp] Error:', err);
     }
   });
 
@@ -1543,7 +1605,11 @@ app.on('before-quit', () => {
   app.isQuitting = true;
 });
 
-// V7.2: Don't quit when all windows are closed (keep running in tray)
+// V7.2: Only stay in tray when user chose minimize-to-tray, quit normally otherwise
 app.on('window-all-closed', () => {
-  // Don't quit — app stays in system tray
+  // If user explicitly chose to quit (app.isQuitting), let the app quit
+  if (app.isQuitting) {
+    app.quit();
+  }
+  // Otherwise: stay running in system tray (user chose minimize to tray, then closed floating window)
 });

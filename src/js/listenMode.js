@@ -238,8 +238,100 @@ const ListenMode = {
     $('listen-trigger-mode')?.addEventListener('change',e=>{this.triggerMode=e.target.value;this.updateFollowUI();});
     $('listen-recognition-engine')?.addEventListener('change',e=>{this.recognitionEngine=e.target.value;});
     $('listen-btn-check-api')?.addEventListener('click',()=>{
-      const r=this.checkRecognitionAvailability();
-      Utils.showModal('语音识别检测',`<p>${r.available?'✅ 可用':'❌ 不可用'}</p><p style="margin-top:8px;color:var(--text-secondary);">${r.reason||'SpeechRecognition API 正常'}</p>`,()=>{},'知道了');
+      var self=this;
+      // Show loading state immediately
+      Utils.showModal('🔍 语音识别诊断',
+        '<div style="text-align:center;padding:20px;" id="speech-diag-loading">' +
+          '<p style="font-size:20px;">⏳</p>' +
+          '<p style="font-size:13px;color:var(--text-secondary);">正在诊断语音识别功能...</p>' +
+        '</div>' +
+        '<div id="speech-diag-result" style="display:none;"></div>',
+        function() {}, '关闭');
+      // Hide footer during loading
+      setTimeout(function() {
+        var footer = document.querySelector('#modal-container .modal-footer');
+        if (footer) footer.style.display = 'none';
+      }, 30);
+
+      // Run diagnostics
+      (async function() {
+        var results = [];
+        // Test 1: API availability
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        results.push({ label: 'SpeechRecognition API', ok: !!SR, detail: SR ? '✅ 浏览器支持' : '❌ 浏览器不支持' });
+        if (SR) {
+          try { new SR(); results.push({ label: 'API 实例化', ok: true, detail: '✅ 正常' }); } catch(e) {
+            results.push({ label: 'API 实例化', ok: false, detail: '❌ ' + e.message });
+          }
+        }
+
+        // Test 2: Network connectivity to Google
+        results.push({ label: '网络连接', ok: navigator.onLine, detail: navigator.onLine ? '✅ 在线' : '⚠️ 离线' });
+
+        // Test 3: Try fetching Google's speech API domain to test VPN/proxy
+        try {
+          var controller = new AbortController();
+          var timeout = setTimeout(function() { controller.abort(); }, 5000);
+          var resp = await fetch('https://www.google.com/favicon.ico', {
+            mode: 'no-cors', signal: controller.signal
+          });
+          clearTimeout(timeout);
+          results.push({ label: 'Google 连通性', ok: true, detail: '✅ 可访问 Google（VPN/代理正常）' });
+        } catch(e) {
+          clearTimeout(timeout);
+          results.push({ label: 'Google 连通性', ok: false, detail: '❌ 无法连接 Google 服务器' });
+        }
+
+        // Build result HTML
+        var html = '<div style="line-height:1.8;">';
+        html += '<p style="font-size:14px;font-weight:600;margin-bottom:8px;">📋 诊断结果：</p>';
+        results.forEach(function(r) {
+          html += '<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border-light);font-size:12px;">' +
+            '<span>' + r.label + '</span><span style="color:' + (r.ok ? '#07C160' : '#FA5151') + ';">' + r.detail + '</span></div>';
+        });
+        html += '</div>';
+
+        // Summary and recommendations
+        var allOk = results.every(function(r) { return r.ok; });
+        if (allOk) {
+          html += '<div style="margin-top:12px;padding:10px;background:rgba(7,193,96,0.1);border-radius:8px;font-size:12px;">' +
+            '✅ <b>语音识别功能正常可用</b><br>你可以使用跟读评分和语音输入功能。</div>';
+        } else if (!results[0].ok) {
+          // API not available at all
+          html += '<div style="margin-top:12px;padding:10px;background:rgba(250,81,81,0.1);border-radius:8px;font-size:12px;">' +
+            '❌ <b>语音识别不可用</b><br>' +
+            'Web Speech API 不在你的浏览器环境中可用。<br>' +
+            '<b>替代方案：</b>使用 <b>AI 跟读评分</b>（利用 AI API 进行文字比对评分），或仅使用 TTS 朗读功能。</div>';
+        } else if (!results.find(function(r) { return r.label === 'Google 连通性'; }).ok) {
+          // API exists but Google is blocked
+          html += '<div style="margin-top:12px;padding:10px;background:rgba(250,81,81,0.05);border-radius:8px;font-size:12px;">' +
+            '⚠️ <b>你的 VPN 未能覆盖 Electron 应用</b><br>' +
+            '虽然 SpeechRecognition API 已加载，但无法连接 Google 服务器。<br><br>' +
+            '<b>原因：</b>你的 VPN 可能使用了系统代理模式，但 Electron/Chromium 进程未自动读取该代理设置。<br><br>' +
+            '<b>解决方案：</b><br>' +
+            '1. 尝试 VPN 的 <b>TUN 模式</b>（虚拟网卡）而非系统代理模式<br>' +
+            '2. 或使用 <b>AI 跟读评分</b>（点击学习页的 🎤 跟读评分 按钮）— 利用你已配置的 AI API 进行语音评分，不依赖 Google 服务<br>' +
+            '3. 或仅使用 TTS 朗读功能，切换到手动模式</div>';
+        }
+
+        // AI alternative
+        if (Utils.isAIConfigured()) {
+          html += '<div style="margin-top:8px;padding:8px 12px;background:rgba(102,126,234,0.1);border-radius:8px;font-size:12px;color:var(--primary);">' +
+            '💡 <b>推荐：</b>你已配置 AI API，建议使用 <b>AI 跟读评分</b> 功能替代 Web Speech API。点击学习页的 🎤 按钮即可使用。</div>';
+        } else {
+          html += '<div style="margin-top:8px;padding:8px 12px;background:rgba(102,126,234,0.1);border-radius:8px;font-size:12px;color:var(--text-secondary);">' +
+            '💡 <b>提示：</b>在设置中配置 AI API Key 后，可使用 <b>AI 跟读评分</b> 功能作为 Web Speech API 的替代方案。</div>';
+        }
+
+        // Update modal content
+        var resultEl = document.getElementById('speech-diag-result');
+        var loadingEl = document.getElementById('speech-diag-loading');
+        if (resultEl) { resultEl.innerHTML = html; resultEl.style.display = ''; }
+        if (loadingEl) loadingEl.style.display = 'none';
+        // Show footer
+        var footer = document.querySelector('#modal-container .modal-footer');
+        if (footer) footer.style.display = '';
+      })();
     });
     $('listen-split')?.addEventListener('change',e=>{
       const wp=this.isPlaying;this.stop();this.splitMode=e.target.value;
@@ -457,8 +549,8 @@ const ListenMode = {
   // ---- Speech Recognition V4 (enhanced error handling) ----
   checkRecognitionAvailability(){
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SR){return {available:false,reason:'浏览器不支持 SpeechRecognition API，请使用 Chrome'};}
-    if(!navigator.onLine){return {available:false,reason:'当前无网络连接，语音识别需要联网'};}
+    if(!SR){return {available:false,reason:'浏览器不支持 SpeechRecognition API。\n\n请使用 Chrome 或 Edge 浏览器。\n注意：该 API 需要连接 Google 服务器，某些网络环境可能无法使用。'};}
+    if(!navigator.onLine){return {available:false,reason:'当前无网络连接。\n\n语音识别需要连接 Google 服务器。\n请检查网络后重试，或使用手动模式。'};}
     try{new SR();return {available:true,reason:''};}catch(e){return {available:false,reason:'初始化失败: '+e.message};}
   },
   startRecognition(){
@@ -493,8 +585,8 @@ const ListenMode = {
           }
           this.setStatus('未检测到语音，请点击"重试"按钮');
         }else if(event.error==='network'){
-          this.setStatus('网络错误：语音识别需要网络连接，请检查网络或使用手动模式');
-          Utils.showModal('网络错误','<p>语音识别需要网络连接。</p><p style="margin-top:8px;">请检查网络后重试，或切换到<b>手动模式</b>（点击"已读"按钮）。</p>',()=>{},'知道了');
+          this.setStatus('语音服务不可达：Web Speech API 依赖 Google 服务器，可能被区域限制');
+          Utils.showModal('语音服务不可达','<div style="line-height:1.8;"><p>❌ Web Speech API 无法连接到 Google 语音识别服务器。</p><p style="margin-top:8px;"><b>可能原因：</b></p><ul style="font-size:12px;padding-left:16px;"><li>你所在的网络环境无法访问 Google 服务</li><li>防火墙或代理配置阻止了语音识别请求</li></ul><p style="margin-top:8px;"><b>解决方案：</b></p><ul style="font-size:12px;padding-left:16px;"><li>使用代理/VPN 连接到 Google 服务</li><li>切换到<b>手动模式</b>（点击"已读"按钮）</li><li>在引擎设置中选择<b>禁用</b>，仅使用 TTS 朗读功能</li></ul></div>',()=>{},'知道了');
         }else if(event.error==='not-allowed'){
           this.setStatus('麦克风权限被拒绝，请在浏览器设置中允许麦克风访问');
           Utils.showModal('麦克风权限','<p>麦克风权限被拒绝。</p><p style="margin-top:8px;">请在浏览器/系统设置中允许麦克风访问后重试。</p>',()=>{},'知道了');

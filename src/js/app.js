@@ -32,6 +32,29 @@ const App = {
     this.initWindowState();
     // Listen for reminder toast from main process
     window.electronAPI.onReminderTriggered?.((data) => {
+      // V7.2: Try AI-generated message first
+      if (Utils.isAdvancedMode() && Utils.isAIConfigured() && !data.isInterval) {
+        var cachedMsg = '';
+        try {
+          var aiMsgData = JSON.parse(localStorage.getItem('aiReminderMsg_'+data.hour+'_'+data.minute)||'{}');
+          var today = new Date().toISOString().split('T')[0];
+          if (aiMsgData.date === today && aiMsgData.text) {
+            cachedMsg = aiMsgData.text;
+          }
+        } catch(e) {}
+        if (cachedMsg) {
+          Utils.showReminderToast(cachedMsg, data.count);
+          return;
+        }
+        // Generate new AI message asynchronously for next time
+        if (Store.data) {
+          var ctx = { reviewCount: Store.getReviewCount(), todayMinutes: Math.round((Store.getTodayStudySeconds()||0)/60), streak: Store.getStreak().current||0 };
+          Utils.aiReminderMessage(ctx).then(function(msg) {
+            var today = new Date().toISOString().split('T')[0];
+            localStorage.setItem('aiReminderMsg_'+data.hour+'_'+data.minute, JSON.stringify({date: today, text: msg}));
+          }).catch(function() {});
+        }
+      }
       Utils.showReminderToast(data.body, data.count);
     });
     window.electronAPI.onNavigate?.((page) => {
@@ -40,6 +63,24 @@ const App = {
     // Listen for auto-import toast
     window.electronAPI.onAutoImportToast?.((data) => {
       Utils.showToast(data.message, data.type || 'success');
+    });
+    // V7.2 Fix: Respond to floating window data requests from main process
+    window.electronAPI.onFloatRequestData?.(() => {
+      if (Store.data) {
+        try {
+          var today = new Date().toISOString().split('T')[0];
+          var cards = Store.getCards();
+          var reviewCount = Store.getReviewCount();
+          var todayCompleted = cards.filter(function(c) {
+            return c.blanks && c.blanks.length > 0 && c.blanks.every(function(b) { return b.lastCorrectDate === today; });
+          }).length;
+          var todaySeconds = Store.getTodayStudySeconds();
+          window.electronAPI.updateFloatingWindow({
+            reviewCount: reviewCount, todayCompleted: todayCompleted,
+            todaySeconds: todaySeconds, totalCards: cards.length
+          });
+        } catch(e) { /* silent */ }
+      }
     });
     // Apply saved UI custom colors
     try {
@@ -360,46 +401,46 @@ const App = {
     // Step 1: Get security question
     const qResult = await window.electronAPI.getSecurityQuestion(username);
     if (!qResult.success) {
-      Utils.showToast(qResult.error || '无法获取密保问题', 'error');
+      Utils.showToast(qResult.error || I18n.t('cannotGetSecurityQuestion'), 'error');
       return;
     }
 
-    Utils.showModal('忘记密码', `
+    Utils.showModal(I18n.t('forgotPassword'), `
       <div class="flex flex-col gap-md">
         <p style="font-size:13px;color:var(--text-secondary);">
-          账号：<b>${Utils.escapeHtml(username)}</b>
+          ${I18n.t('username')}：<b>${Utils.escapeHtml(username)}</b>
         </p>
         <p style="font-size:13px;color:var(--text-secondary);">
-          密保问题：<b>${Utils.escapeHtml(qResult.question)}</b>
+          ${I18n.t('securityQuestionTitle')}：<b>${Utils.escapeHtml(qResult.question)}</b>
         </p>
         <div>
-          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">密保答案</label>
-          <input type="text" class="input" id="reset-answer" placeholder="输入你的回答" autocomplete="off">
+          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">${I18n.t('securityAnswer')}</label>
+          <input type="text" class="input" id="reset-answer" placeholder="${I18n.t('inputYourAnswer')}" autocomplete="off">
         </div>
         <div>
-          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">新密码</label>
-          <input type="password" class="input" id="reset-new-password" placeholder="输入新密码" autocomplete="off">
+          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">${I18n.t('inputNewPassword')}</label>
+          <input type="password" class="input" id="reset-new-password" placeholder="${I18n.t('inputNewPassword')}" autocomplete="off">
         </div>
         <div>
-          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">确认新密码</label>
-          <input type="password" class="input" id="reset-confirm-password" placeholder="再次输入新密码" autocomplete="off">
+          <label style="font-size:13px;color:var(--text-secondary);display:block;margin-bottom:4px;">${I18n.t('confirmNewPassword')}</label>
+          <input type="password" class="input" id="reset-confirm-password" placeholder="${I18n.t('confirmNewPassword')}" autocomplete="off">
         </div>
       </div>
     `, async (overlay) => {
       const answer = overlay.querySelector('#reset-answer').value.trim();
       const newPwd = overlay.querySelector('#reset-new-password').value;
       const confirmPwd = overlay.querySelector('#reset-confirm-password').value;
-      if (!answer) { Utils.showToast('请输入密保答案', 'error'); return false; }
-      if (!newPwd) { Utils.showToast('新密码不能为空', 'error'); return false; }
-      if (newPwd !== confirmPwd) { Utils.showToast('两次密码不一致', 'error'); return false; }
+      if (!answer) { Utils.showToast(I18n.t('pleaseEnterSecurityAnswer'), 'error'); return false; }
+      if (!newPwd) { Utils.showToast(I18n.t('newPasswordRequired'), 'error'); return false; }
+      if (newPwd !== confirmPwd) { Utils.showToast(I18n.t('passwordMismatch'), 'error'); return false; }
       const result = await window.electronAPI.resetPassword(username, newPwd, answer);
       if (result.success) {
-        Utils.showToast('密码重置成功，请登录', 'success');
+        Utils.showToast(I18n.t('passwordResetSuccess'), 'success');
       } else {
-        Utils.showToast(result.error || '重置失败', 'error');
+        Utils.showToast(result.error || I18n.t('resetFailed'), 'error');
         return false;
       }
-    }, '确认重置');
+    }, I18n.t('confirmReset'));
   },
 
   async loginAs(username, password = '') {
@@ -473,8 +514,8 @@ const App = {
   async _adminDeleteAccount(username) {
     Utils.showModal(I18n.t('deleteAccount'), `
       <p style="color:#FA5151;font-weight:500;margin-bottom:12px;">⚠️ ${I18n.t('deleteAccountDanger')}</p>
-      <p>确定要删除账号 <b>${Utils.escapeHtml(username)}</b> 吗？</p>
-      <p style="margin-top:8px;font-size:12px;color:var(--text-hint);">该账号的所有卡片和学习记录将被永久清除。</p>
+      <p>${I18n.t('confirmDeleteAccount', { name: Utils.escapeHtml(username) })}</p>
+      <p style="margin-top:8px;font-size:12px;color:var(--text-hint);">${I18n.t('deleteAccountWarning')}</p>
     `, async () => {
       const result = await window.electronAPI.deleteAnyAccount(username, this._currentUsername);
       if (result.success) {
@@ -685,7 +726,7 @@ const App = {
     if (!this._currentUsername) return;
     // V7: Block navigation during exam mode
     if (typeof ExamMode !== 'undefined' && ExamMode.isActive()) {
-      Utils.showToast('⛔ 考试进行中，无法切换页面！请先提交考试。', 'error');
+      Utils.showToast(I18n.t('examCannotSwitchPage'), 'error');
       return;
     }
     if (typeof StudyPage !== 'undefined' && StudyPage._sessionStartTime) {
@@ -717,6 +758,10 @@ const App = {
         headerHtml = '<h2>' + I18n.t('settings') + '</h2>';
         bodyHtml = SettingsPage.render();
         break;
+      case 'help':
+        headerHtml = '<h2>❓ ' + I18n.t('help') + '</h2>';
+        bodyHtml = HelpPage.render();
+        break;
     }
 
     contentArea.innerHTML = `
@@ -735,6 +780,7 @@ const App = {
         case 'library': LibraryPage.init(); break;
         case 'weakpoints': WeakpointsPage.init(); break;
         case 'settings': SettingsPage.init(); break;
+        case 'help': HelpPage.init(); break;
       }
     }, 0);
   },

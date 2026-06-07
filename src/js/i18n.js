@@ -69,6 +69,46 @@ const I18n = {
       homeDataRefreshed: '首页数据已刷新',
       noTitle: '无标题',
 
+      // Home - V7.3 新增翻译
+      dailyGoalsTitle: '🎯 今日目标',
+      dailyGoalsCards: '📝 复习卡片',
+      dailyGoalsMinutes: '⏱️ 学习时长',
+      dailyGoalsMinutesUnit: '分钟',
+      dailyGoalsAllDone: '🏆 今日目标全部达成！',
+      dailyGoalsAllDoneToast: '🎯 今日目标全部达成！太棒了！',
+      streakDays: '{days} 天',
+      streakLabel: '连续学习',
+      streakBest: '最佳',
+      nextLevelXP: '距下一级还需',
+      heatmapTitle: '📅 学习热力图（近28天）',
+      achievementTitle: '🏅 成就徽章',
+      heatmapLess: '少',
+      heatmapMore: '多',
+      heatmapSchemeForest: '🌿 森林绿',
+      heatmapSchemeOcean: '🌊 深海蓝',
+      heatmapSchemeSunset: '🌅 暖阳橙',
+      heatmapSchemePurple: '🔮 星空紫',
+      heatmapSchemeCherry: '🌸 樱花粉',
+      heatmapSchemeMint: '🍃 薄荷青',
+      weekDaysShort: ['一','二','三','四','五','六','日'],
+      achievementLocked: '未解锁',
+
+      // V7.3: 全屏配色方案
+      colorSchemeA: 'A 渐变',
+      colorSchemeB: 'B 毛玻璃',
+      colorSchemeC: 'C 高对比',
+      colorSchemeSwitch: '点击切换配色',
+      fullscreenMinimize: '最小化',
+      fullscreenRestore: '还原窗口',
+      fullscreenClose: '关闭全屏',
+
+      // AI Smart Blanks - V7.3 示例提示
+      aiBlankExampleLabel: '📋 常用提示（点击直接使用）：',
+      aiBlankExample1: '不要挖标点符号，重点挖专业术语和核心概念',
+      aiBlankExample2: '均衡挖空：概念、动词、数字、修饰语各约25%',
+      aiBlankExample3: '多挖动词和逻辑连接词，少挖普通名词',
+      aiBlankExample4: '每段至少挖2个空，不要挖人名和地名',
+
       // Library
       searchPlaceholder: '搜索卡片标题...',
       filterByTag: '标签筛选',
@@ -584,6 +624,21 @@ const I18n = {
       helpQ18: 'Q: 新建账号为什么看不到密码确认框？',
       helpA18: 'A: V7.1 已修复。现在点击"新建账号"将直接进入完整注册界面（含确认密码和密保设置），与首次使用软件时完全一致。',
 
+      // V7.2.1 Recent Improvements
+      helpV721UpdateTitle: '🆕 V7.2.1 近期改进',
+      helpV721LayoutTitle: '📊 首页布局优化',
+      helpV721LayoutText: '学习热力图和成就徽章现并排显示，左右各占一半宽度，信息更加紧凑高效。',
+      helpV721AnimTitle: '✨ 侧边栏动画升级',
+      helpV721AnimText: '侧边栏展开/折叠动画采用更流畅的曲线，类似 Apple 风格的弹性过渡效果，视觉体验明显提升。',
+      helpV721AIProgTitle: '⏳ AI 功能过程提示',
+      helpV721AIProgText: '所有 AI 功能（挖空分析、智能出题、错题出题）均已添加加载过程和状态提示，不再出现"点击后无反应"的困惑。加载期间显示进度动画和预计等待时间。',
+      helpV721QuizFixTitle: '🎯 AI 出题系统改进',
+      helpV721QuizFixText: '学习页 AI 智能出题、错题重练、学习分析 AI 错题出题三个功能现已完全独立：每个功能独立调用 AI，互不干扰。答完最后一题显示"✅ 完成"按钮。使用缓存题目时提交按钮正常显示。跳过并查看结果等按钮响应问题已全面修复。',
+      helpV721UIFixTitle: '🔧 设置界面修复',
+      helpV721UIFixText: 'AI 出题设置中的快速模式开关大小现已与其他开关保持一致。修复了各处开关尺寸不统一的问题。',
+      helpV721DiscTitle: '⚠️ AI 内容声明',
+      helpV721DiscText: 'AI 解释术语和 AI 生成例句功能现在会在结果顶部显示"⚠️ 以下内容由 AI 生成，仅供参考，请自行判断其准确性"的提示，提醒用户理性看待 AI 输出。',
+
       // Listen Mode
       listenMode: '听读',
       listenPlay: '播放',
@@ -659,6 +714,83 @@ const I18n = {
       examHistoryTime: '用时',
       examHistoryClearAll: '清空全部记录',
       examHistoryClearAllConfirm: '确定要清空所有考试记录吗？此操作不可恢复。',
+
+      // V7.3: 通用 AI 提示
+      advancedModeRequired: '请先在设置中开启高级模式',
+      aiNotConfigured: '请先在设置中配置 AI API Key',
+      requestFailed: '请求失败',
+      aiDisclaimer: '⚠️ 以下内容由 AI 生成，仅供参考，请自行判断其准确性。',
+
+      // V7.3: AI 智能挖空
+      analyzingTextStructure: '正在分析文本结构...',
+      identifyingKeyPoints: '正在识别关键知识点...',
+      generatingBlankSuggestions: '正在生成挖空建议...',
+      contentTooShort: '文本内容太短，至少需要20字',
+      aiBlanksAdded: '✅ 已添加 {count} 个AI挖空',
+      aiNoBlanksFound: 'AI 未找到合适的挖空位置，请尝试更具体的提示或手动挖空',
+      aiBlankFailed: 'AI挖空失败',
+      aiBlankHintPrompt: '告诉 AI 你想要如何挖空（可选）：',
+      aiBlankHintPlaceholder: '例如：重点挖神学概念、多挖动词、挖人名地名、每段至少2个空...',
+      aiBlankHintDesc: '💡 留空则由 AI 自动判断挖空策略。越具体的提示，挖空越精准。',
+      aiAnalyzingText: 'AI 正在分析文本并推荐挖空位置...',
+      aiWaitMessage: '这可能需要 5-15 秒，请耐心等待',
+      aiSelectBlanks: '勾选要应用的挖空位置：',
+      aiApplySelected: '应用选中({count}个)',
+      aiAnalyzing: '⏳ AI 分析中，请稍候...',
+
+      // V7.3: AI 出题
+      aiQuizTitle: '🎯 AI 智能出题',
+      aiQuizStep1: '正在分析文本内容...',
+      aiQuizStep2: '正在生成填空题...',
+      aiQuizStep3: '正在生成选择题...',
+      aiQuizStep4: '正在生成默写题...',
+      aiQuizStepF1: '正在分析错题薄弱点...',
+      aiQuizStepF2: '正在生成针对性填空题...',
+      aiQuizStepF3: '正在生成针对性选择题...',
+      aiQuizStepF4: '正在生成针对性默写题...',
+      aiGeneratingQuiz: '⏳ AI 正在生成题目({count}题)...',
+      aiQuizProgress: '生成 {count} 道题（填空/选择/默写），约需 3-8 秒',
+      aiQuizFailed: '生成失败',
+      aiQuizGenerating: 'AI 正在分析文本并生成题目...',
+      aiQuizSaved: '💾 AI出题记录已保存',
+      aiQuizRetry: '🔄 重新出题',
+      aiQuizRetryBtn: '🔄 重新出题({count}题)',
+      aiQuizFocusedTitle: '🎯 AI 错题重练',
+      aiGeneratingFocusedQuiz: '⏳ AI 正在针对错题生成题目({count}题)...',
+      aiFocusedQuizProgress: 'AI 正在针对 {count} 道错题内容生成新题目...',
+      aiFocusedQuizHint: '一半以上题目将聚焦错题知识点，约需 3-8 秒',
+      aiQuizWrongRetry: '🎯 错题重练({count}题)',
+
+      // V7.3: 悬浮窗
+      openIDBetter: '打开 iDBetter',
+      pendingReview: '📝 待复习',
+      todayCompleted: '✅ 今日完成',
+      todayStudy: '⏱️ 今日学习',
+      closeFloatWindow: '关闭悬浮窗',
+
+      // V7.3: 登录/密码
+      forgotPassword: '忘记密码？',
+      cannotGetSecurityQuestion: '无法获取密保问题',
+      securityQuestionTitle: '密保问题',
+      securityAnswer: '密保答案',
+      inputYourAnswer: '输入你的回答',
+      inputNewPassword: '输入新密码',
+      confirmNewPassword: '确认新密码',
+      pleaseEnterSecurityAnswer: '请输入密保答案',
+      newPasswordRequired: '新密码不能为空',
+      passwordResetSuccess: '密码重置成功，请登录',
+      confirmReset: '确认重置',
+      resetFailed: '重置失败',
+
+      // V7.3: 账号管理
+      confirmDeleteAccount: '确定要删除账号 {name} 吗？',
+      deleteAccountWarning: '该账号的所有卡片和学习记录将被永久清除。',
+
+      // V7.3: 考试
+      examCannotSwitchPage: '⛔ 考试进行中，无法切换页面！请先提交考试。',
+
+      // V7.3: 全屏
+      fullscreenResizeHint: '拖拽窗口边缘可调整大小',
     },
 
     'en-US': {
@@ -724,6 +856,46 @@ const I18n = {
       unitHours: ' hr ',
       homeDataRefreshed: 'Home data refreshed',
       noTitle: 'Untitled',
+
+      // Home - V7.3 translations
+      dailyGoalsTitle: '🎯 Daily Goals',
+      dailyGoalsCards: '📝 Review Cards',
+      dailyGoalsMinutes: '⏱️ Study Time',
+      dailyGoalsMinutesUnit: 'min',
+      dailyGoalsAllDone: '🏆 All daily goals achieved!',
+      dailyGoalsAllDoneToast: '🎯 All daily goals achieved! Great job!',
+      streakDays: '{days} days',
+      streakLabel: 'Streak',
+      streakBest: 'Best',
+      nextLevelXP: 'Until next level:',
+      heatmapTitle: '📅 Study Heatmap (28 days)',
+      achievementTitle: '🏅 Achievements',
+      heatmapLess: 'Less',
+      heatmapMore: 'More',
+      heatmapSchemeForest: '🌿 Forest',
+      heatmapSchemeOcean: '🌊 Ocean',
+      heatmapSchemeSunset: '🌅 Sunset',
+      heatmapSchemePurple: '🔮 Purple',
+      heatmapSchemeCherry: '🌸 Cherry',
+      heatmapSchemeMint: '🍃 Mint',
+      weekDaysShort: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      achievementLocked: 'Locked',
+
+      // V7.3: Color scheme
+      colorSchemeA: 'A Gradient',
+      colorSchemeB: 'B Frosted',
+      colorSchemeC: 'C Contrast',
+      colorSchemeSwitch: 'Click to switch color scheme',
+      fullscreenMinimize: 'Minimize',
+      fullscreenRestore: 'Restore',
+      fullscreenClose: 'Close Fullscreen',
+
+      // AI Smart Blanks - V7.3 example hints
+      aiBlankExampleLabel: '📋 Quick hints (click to use):',
+      aiBlankExample1: 'No punctuation, focus on key terms and core concepts',
+      aiBlankExample2: 'Balanced: concepts, verbs, numbers, modifiers ~25% each',
+      aiBlankExample3: 'More verbs & logic connectors, fewer common nouns',
+      aiBlankExample4: 'At least 2 blanks per paragraph, skip names & places',
 
       // Library
       searchPlaceholder: 'Search card title...',
@@ -1241,6 +1413,21 @@ const I18n = {
       helpQ18: 'Q: Why don\'t I see the password confirmation field when creating a new account?',
       helpA18: 'A: Fixed in V7.1. Clicking "New Account" now opens the full registration form (with password confirmation and security question setup), identical to the first-time experience.',
 
+      // V7.2.1 Recent Improvements
+      helpV721UpdateTitle: '🆕 V7.2.1 Recent Improvements',
+      helpV721LayoutTitle: '📊 Home Page Layout',
+      helpV721LayoutText: 'The study heatmap and achievement badges are now displayed side by side, each taking half the width for a more compact and efficient layout.',
+      helpV721AnimTitle: '✨ Sidebar Animation Upgrade',
+      helpV721AnimText: 'The sidebar expand/collapse animation now uses a smoother curve with Apple-style spring-like transitions for a noticeably better visual experience.',
+      helpV721AIProgTitle: '⏳ AI Progress Indicators',
+      helpV721AIProgText: 'All AI features (smart blanks, quiz generation, error-focused quiz) now display loading progress and status indicators, eliminating the "clicked but nothing happened" confusion. A progress animation with estimated wait time is shown during loading.',
+      helpV721QuizFixTitle: '🎯 AI Quiz System Improvements',
+      helpV721QuizFixText: 'The three AI quiz features (study page quiz, wrong-question retry, and learning analytics error quiz) are now fully independent — each calls the AI separately without interference. The last question now shows a "✅ Done" button. Submit buttons display correctly when using cached questions. Skip-to-results and close button responsiveness issues have been comprehensively fixed.',
+      helpV721UIFixTitle: '🔧 Settings UI Fix',
+      helpV721UIFixText: 'The Fast Mode toggle switch in AI quiz settings now matches the size of other toggle switches. Fixed inconsistent switch sizes throughout the settings page.',
+      helpV721DiscTitle: '⚠️ AI Content Disclaimer',
+      helpV721DiscText: 'The AI term explanation and AI example generation features now display a warning at the top of results: "⚠️ The following content is AI-generated and for reference only. Please verify its accuracy independently."',
+
       // Listen Mode
       listenMode: 'Listen',
       listenPlay: 'Play',
@@ -1316,6 +1503,83 @@ const I18n = {
       examHistoryTime: 'Time',
       examHistoryClearAll: 'Clear All Records',
       examHistoryClearAllConfirm: 'Are you sure to clear ALL exam records? This cannot be undone.',
+
+      // V7.3: Common AI prompts
+      advancedModeRequired: 'Please enable Advanced Mode in Settings first',
+      aiNotConfigured: 'Please configure AI API Key in Settings first',
+      requestFailed: 'Request failed',
+      aiDisclaimer: '⚠️ The following content is AI-generated and for reference only. Please use your own judgment.',
+
+      // V7.3: AI Smart Blanks
+      analyzingTextStructure: 'Analyzing text structure...',
+      identifyingKeyPoints: 'Identifying key knowledge points...',
+      generatingBlankSuggestions: 'Generating blank suggestions...',
+      contentTooShort: 'Text too short, at least 20 characters required',
+      aiBlanksAdded: '✅ {count} AI blanks added',
+      aiNoBlanksFound: 'AI could not find suitable blank positions. Try more specific hints or mark blanks manually.',
+      aiBlankFailed: 'AI blank generation failed',
+      aiBlankHintPrompt: 'Tell AI how you want to create blanks (optional):',
+      aiBlankHintPlaceholder: 'e.g., Focus on theological concepts, prioritize verbs, mark people and places, at least 2 blanks per paragraph...',
+      aiBlankHintDesc: '💡 Leave empty for AI auto-detection. More specific hints yield better results.',
+      aiAnalyzingText: 'AI is analyzing text and recommending blank positions...',
+      aiWaitMessage: 'This may take 5-15 seconds, please wait',
+      aiSelectBlanks: 'Select blank positions to apply:',
+      aiApplySelected: 'Apply Selected ({count})',
+      aiAnalyzing: '⏳ AI analyzing, please wait...',
+
+      // V7.3: AI Quiz
+      aiQuizTitle: '🎯 AI Quiz',
+      aiQuizStep1: 'Analyzing text content...',
+      aiQuizStep2: 'Generating fill-in questions...',
+      aiQuizStep3: 'Generating multiple choice questions...',
+      aiQuizStep4: 'Generating dictation questions...',
+      aiQuizStepF1: 'Analyzing weak points...',
+      aiQuizStepF2: 'Generating focused fill-in questions...',
+      aiQuizStepF3: 'Generating focused multiple choice questions...',
+      aiQuizStepF4: 'Generating focused dictation questions...',
+      aiGeneratingQuiz: '⏳ AI generating questions ({count} questions)...',
+      aiQuizProgress: 'Generating {count} questions (fill-in/multiple-choice/dictation), about 3-8s',
+      aiQuizFailed: 'Generation failed',
+      aiQuizGenerating: 'AI is analyzing text and generating questions...',
+      aiQuizSaved: '💾 AI quiz record saved',
+      aiQuizRetry: '🔄 Regenerate',
+      aiQuizRetryBtn: '🔄 Regenerate ({count} questions)',
+      aiQuizFocusedTitle: '🎯 AI Focused Review',
+      aiGeneratingFocusedQuiz: '⏳ AI generating focused questions ({count} questions)...',
+      aiFocusedQuizProgress: 'AI is generating new questions based on {count} wrong answers...',
+      aiFocusedQuizHint: 'Over half the questions will target weak areas, about 3-8s',
+      aiQuizWrongRetry: '🎯 Focused Review ({count} questions)',
+
+      // V7.3: Floating window
+      openIDBetter: 'Open iDBetter',
+      pendingReview: '📝 Pending',
+      todayCompleted: '✅ Completed',
+      todayStudy: '⏱️ Today',
+      closeFloatWindow: 'Close',
+
+      // V7.3: Login/Password
+      forgotPassword: 'Forgot Password?',
+      cannotGetSecurityQuestion: 'Cannot retrieve security question',
+      securityQuestionTitle: 'Security Question',
+      securityAnswer: 'Security Answer',
+      inputYourAnswer: 'Enter your answer',
+      inputNewPassword: 'Enter new password',
+      confirmNewPassword: 'Confirm new password',
+      pleaseEnterSecurityAnswer: 'Please enter your security answer',
+      newPasswordRequired: 'New password cannot be empty',
+      passwordResetSuccess: 'Password reset successful. Please log in.',
+      confirmReset: 'Confirm Reset',
+      resetFailed: 'Reset failed',
+
+      // V7.3: Account management
+      confirmDeleteAccount: 'Are you sure to delete account {name}?',
+      deleteAccountWarning: 'All cards and learning records of this account will be permanently deleted.',
+
+      // V7.3: Exam
+      examCannotSwitchPage: '⛔ Exam in progress! Cannot switch pages. Please submit the exam first.',
+
+      // V7.3: Fullscreen
+      fullscreenResizeHint: 'Drag window edges to resize',
     }
   },
 

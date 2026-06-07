@@ -471,7 +471,7 @@ const HelpPage = {
         <div class="card mb-md">
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">📝 Markdown 编辑（V7.2 新增）</h3>
           <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
-            <p style="margin-bottom:12px;">编辑器底部工具栏新增「MD」按钮，点击可切换 Markdown 渲染预览模式。支持标题（# ## ###）、粗体（**文字**）、斜体（*文字*）、行内代码（`代码`）、代码块、列表、引用等基础 Markdown 语法。卡片内容在编辑和学习时均可渲染 Markdown 格式，让排版更清晰美观。</p>
+            <p style="margin-bottom:12px;">编辑器底部工具栏新增「MD」按钮，点击可切换 Markdown 渲染预览模式。支持标题（# ## ###）、粗体（**文字**）、斜体（*文字*）、行内代码（\`代码\`）、代码块、列表、引用等基础 Markdown 语法。卡片内容在编辑和学习时均可渲染 Markdown 格式，让排版更清晰美观。</p>
           </div>
         </div>
 
@@ -492,11 +492,8 @@ const HelpPage = {
             <p style="margin-bottom:12px;"><strong>资料库直接出题</strong></p>
             <p style="margin-bottom:16px;">资料库每张卡片下方新增「🤖 AI 出题」按钮，无需进入学习页即可直接对卡片内容生成题目。</p>
 
-            <p style="margin-bottom:12px;"><strong>错题针对性出题</strong></p>
-            <p style="margin-bottom:16px;">学习分析页的薄弱点卡片下方新增「🤖 AI 错题出题」按钮。AI 会针对你的薄弱环节生成强化练习题，帮助你精准攻克易错内容。</p>
-
             <p style="margin-bottom:12px;"><strong>速度优化</strong></p>
-            <p style="margin-bottom:16px;">不同题型并行生成 + 24小时缓存机制，同一卡片不重复调用 API。推荐使用 deepseek-chat 模型，出题速度提升 3-5 倍（约 3-8 秒）。</p>
+            <p style="margin-bottom:16px;">不同题型并行生成，每次调用 AI 实时生成最新题目。推荐使用 deepseek-chat 模型，出题速度提升 3-5 倍（约 3-8 秒）。</p>
 
           </div>
         </div>
@@ -526,6 +523,32 @@ const HelpPage = {
           <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">🎤 语音跟读评分（V7.2 新增）</h3>
           <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
             <p style="margin-bottom:12px;">学习页面新增「🎤 跟读评分」按钮。点击后系统会逐句朗读卡片内容，你需要跟读每句话。语音识别会比对你的发音与原文的匹配度，逐句给出准确率评分（⭐）。完成所有句子后，系统会展示总体评分和每句详情，帮助你精准提升语言发音。</p>
+          </div>
+        </div>
+
+        <!-- V7.2.1: Recent Improvements -->
+        <div class="card mb-md">
+          <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">${I18n.t('helpV721UpdateTitle')}</h3>
+          <div style="font-size:13px;color:var(--text-secondary);line-height:1.9;">
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721LayoutTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721LayoutText')}</p>
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721AnimTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721AnimText')}</p>
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721AIProgTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721AIProgText')}</p>
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721QuizFixTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721QuizFixText')}</p>
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721UIFixTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721UIFixText')}</p>
+
+            <p style="margin-bottom:12px;"><strong>${I18n.t('helpV721DiscTitle')}</strong></p>
+            <p style="margin-bottom:16px;">${I18n.t('helpV721DiscText')}</p>
+
           </div>
         </div>
 

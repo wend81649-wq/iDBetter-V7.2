@@ -220,7 +220,7 @@ const StudyPage = {
           </div>
         </div>
         <!-- V7.2: Redesigned bottom bar — reveal button most prominent -->
-        <div style="flex-shrink:0;border-top:1px solid var(--border-light);padding:12px 16px;background:var(--bg-main);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <div class="study-bottom-bar" style="flex-shrink:0;border-top:1px solid var(--border-light);padding:12px 16px;background:var(--bg-main);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm" id="btn-prev-blank" ${sortedBlanks.length === 0 || this._currentBlankIndex <= 0 ? 'disabled' : ''}>◀ ${I18n.t('prevBlank')}</button>
           <span style="font-size:13px;color:var(--text-secondary);min-width:60px;text-align:center;" id="blank-progress">${sortedBlanks.length > 0 ? (this._currentBlankIndex >= 0 ? `${this._currentBlankIndex + 1} / ${sortedBlanks.length}` : `${I18n.t('totalBlanksInfo')} ${sortedBlanks.length} ${I18n.t('unitBlanks')}`) : I18n.t('noBlanks')}</span>
           <input type="number" id="blank-jump-input" min="1" max="${sortedBlanks.length}" placeholder="#"
@@ -243,6 +243,12 @@ const StudyPage = {
   initEvents(card) {
     const container = document.getElementById('study-text-container');
     if (!container) return;
+
+    // V7.2 Fix: Remove previous shortcut keydown listener to prevent duplicate triggers
+    if (this._shortcutKeyHandler) {
+      document.removeEventListener('keydown', this._shortcutKeyHandler);
+      this._shortcutKeyHandler = null;
+    }
 
     const sortedBlanks = this._getSortedBlanks();
 
@@ -458,7 +464,7 @@ const StudyPage = {
     });
 
     // V7.2: Full keyboard shortcuts (customizable)
-    document.addEventListener('keydown', (e) => {
+    this._shortcutKeyHandler = (e) => {
       // Only when the study page is visible
       if (!document.getElementById('study-text-container')) return;
       const sortedBlanks = this._getSortedBlanks();
@@ -545,7 +551,8 @@ const StudyPage = {
         StudyPage.navigateToBlank(nextWrong);
         setTimeout(() => StudyPage._activateInputForBlank(nextWrong), 150);
       }
-    });
+    };
+    document.addEventListener('keydown', this._shortcutKeyHandler);
   },
 
   _revertBlankToPlaceholder(sortedIdx) {
@@ -636,6 +643,7 @@ const StudyPage = {
 
   async submitSession(onExit) {
     const uncompleted = this.getCurrentUnrevealedCount();
+    const sessionPct = this._sessionAnswerCount > 0 ? Math.round((this._sessionCorrectCount / this._sessionAnswerCount) * 100) : 0;
     const doExit = async () => {
       // V7.1 fix: exit fullscreen before navigating back
       if (document.body.classList.contains('study-maximized')) {
@@ -643,6 +651,12 @@ const StudyPage = {
       }
       this._recordSessionStats();
       await this._saveArchive();
+      // V7.2: AI encouragement on session completion (async, non-blocking)
+      if (this._sessionAnswerCount > 0 && Utils.isAdvancedMode() && Utils.isAIConfigured()) {
+        Utils.aiEncouragement({pct: sessionPct, streak: Store.getStreak().current || 0, todayCompleted: Store.getTodayCompletedCount()}).then(function(msg) {
+          Utils.showToast('🌟 ' + msg, 'success');
+        }).catch(function() {});
+      }
       App.navigateTo('library');
     };
 
@@ -986,6 +1000,10 @@ const StudyPage = {
     document.body.classList.add('study-maximized');
     document.body.style.background = '#1a1a2e';
 
+    // V7.3: Apply saved color scheme (default 'a')
+    var colorScheme = localStorage.getItem('studyColorScheme') || 'a';
+    document.body.classList.add('study-scheme-' + colorScheme);
+
     // Style titlebar to blend with dark study background
     const titlebar = document.getElementById('custom-titlebar');
     if (titlebar) {
@@ -993,6 +1011,9 @@ const StudyPage = {
       titlebar.style.borderBottom = '1px solid #2a2a4a';
       titlebar.querySelectorAll('.titlebar-btn').forEach(b => { b.style.color = '#ccc'; });
     }
+    // V7.3: Hide native titlebar controls, floating toolbar replaces them
+    const titlebarControls = document.querySelector('.titlebar-controls');
+    if (titlebarControls) titlebarControls.style.display = 'none';
 
     // Make entire content area dark
     const contentArea = document.getElementById('content-area');
@@ -1020,8 +1041,8 @@ const StudyPage = {
     if (sidebar) sidebar.style.display = 'none';
     if (contentHeader) contentHeader.style.display = 'none';
 
-    // V7.1: Show floating toolbar with window controls (minimize/restore/close)
-    this._showFullscreenToolbar();
+    // V7.3: Show floating toolbar + color scheme toggle
+    this._showFullscreenToolbar(colorScheme);
 
     // Show hint that auto-hides after 6 seconds
     if (this._escHintTimeout) { clearTimeout(this._escHintTimeout); this._escHintTimeout = null; }
@@ -1030,7 +1051,7 @@ const StudyPage = {
       hint = document.createElement('div');
       hint.id = 'study-esc-hint';
       hint.className = 'study-esc-hint';
-      hint.innerHTML = `${I18n.t('fullscreenEscHint')} · <span style="color:#4ade80;">拖拽窗口边缘可调整大小</span>`;
+      hint.innerHTML = `${I18n.t('fullscreenEscHint')} · <span style="color:#4ade80;">${I18n.t('fullscreenResizeHint')}</span>`;
       document.body.appendChild(hint);
     }
     hint.style.opacity = '1';
@@ -1040,15 +1061,37 @@ const StudyPage = {
     }, 6000);
   },
 
-  _showFullscreenToolbar() {
+  _showFullscreenToolbar(colorScheme) {
     // Remove existing toolbar if any
     this._removeFullscreenToolbar();
-    const bar = document.createElement('div');
+    var self = this;
+    var schemeNames = { a: I18n.t('colorSchemeA'), b: I18n.t('colorSchemeB'), c: I18n.t('colorSchemeC') };
+    var schemeEmoji = { a: '🌓', b: '🪟', c: '🎯' };
+
+    // Color scheme toggle button
+    var schemeBtn = document.createElement('div');
+    schemeBtn.id = 'btn-color-scheme';
+    schemeBtn.title = schemeNames[colorScheme] + ' — ' + I18n.t('colorSchemeSwitch');
+    schemeBtn.textContent = schemeEmoji[colorScheme];
+    schemeBtn.addEventListener('click', function() {
+      var schemes = ['a', 'b', 'c'];
+      var current = localStorage.getItem('studyColorScheme') || 'a';
+      var idx = schemes.indexOf(current);
+      var next = schemes[(idx + 1) % 3];
+      localStorage.setItem('studyColorScheme', next);
+      document.body.classList.remove('study-scheme-a', 'study-scheme-b', 'study-scheme-c');
+      document.body.classList.add('study-scheme-' + next);
+      schemeBtn.title = schemeNames[next] + ' — ' + I18n.t('colorSchemeSwitch');
+      schemeBtn.textContent = schemeEmoji[next];
+    });
+    document.body.appendChild(schemeBtn);
+
+    var bar = document.createElement('div');
     bar.id = 'study-fullscreen-toolbar';
     bar.innerHTML = `
-      <button id="fs-toolbar-minimize" title="最小化">─</button>
-      <button id="fs-toolbar-restore" title="还原窗口">🗖</button>
-      <button id="fs-toolbar-close" title="关闭全屏" style="color:#FA5151;">✕</button>
+      <button id="fs-toolbar-minimize" title="${I18n.t('fullscreenMinimize')}">─</button>
+      <button id="fs-toolbar-restore" title="${I18n.t('fullscreenRestore')}">🗖</button>
+      <button id="fs-toolbar-close" title="${I18n.t('fullscreenClose')}" style="color:#FA5151;">✕</button>
     `;
     document.body.appendChild(bar);
 
@@ -1066,6 +1109,8 @@ const StudyPage = {
   _removeFullscreenToolbar() {
     const bar = document.getElementById('study-fullscreen-toolbar');
     if (bar) bar.remove();
+    const schemeBtn = document.getElementById('btn-color-scheme');
+    if (schemeBtn) schemeBtn.remove();
   },
 
   _onStudyMaximizeRestore() {
@@ -1080,6 +1125,8 @@ const StudyPage = {
     }
     document.body.style.background = '';
     document.body.classList.remove('study-maximized');
+    // V7.3: Remove color scheme class
+    document.body.classList.remove('study-scheme-a', 'study-scheme-b', 'study-scheme-c');
 
     // Restore titlebar styles
     const titlebar = document.getElementById('custom-titlebar');
@@ -1088,6 +1135,9 @@ const StudyPage = {
       titlebar.style.borderBottom = '';
       titlebar.querySelectorAll('.titlebar-btn').forEach(b => { b.style.color = ''; });
     }
+    // V7.3: Restore native titlebar controls
+    const titlebarControls = document.querySelector('.titlebar-controls');
+    if (titlebarControls) titlebarControls.style.display = '';
 
     const contentArea = document.getElementById('content-area');
     if (contentArea) contentArea.style.background = '';
@@ -1145,14 +1195,32 @@ const StudyPage = {
 
   // ========== V7.2: AI Features ==========
 
+  // V7.2: Extract choice letter from AI answer (handles various formats)
+  _extractChoiceLetter(ans, opts) {
+    if (/^[A-D]$/.test(ans)) return ans;
+    var m = (ans||'').match(/^([A-D])[.、)\s]/);
+    if (m) return m[1];
+    // Try matching answer text against option text
+    if (opts && opts.length) {
+      var ansClean = (ans||'').replace(/^[A-D][.、]\s*/, '').trim();
+      for (var j = 0; j < opts.length; j++) {
+        var optClean = (opts[j]||'').replace(/^[A-D][.、]\s*/, '').trim();
+        if (ansClean && optClean && ansClean === optClean) {
+          return String.fromCharCode(65 + j);
+        }
+      }
+    }
+    return ans; // fallback
+  },
+
   // ⑩ AI 解释当前选中的术语
   async _showAIExplain(term) {
     if (!Utils.isAdvancedMode()) {
-      Utils.showToast('请先在设置中开启高级模式', 'error');
+      Utils.showToast(I18n.t('advancedModeRequired'), 'error');
       return;
     }
     if (!Utils.isAIConfigured()) {
-      Utils.showToast('请先在设置中配置 AI API Key', 'error');
+      Utils.showToast(I18n.t('aiNotConfigured'), 'error');
       return;
     }
     const card = Store.getCard(this._cardId);
@@ -1162,23 +1230,26 @@ const StudyPage = {
     try {
       const explanation = await Utils.aiExplainTerm(term, context);
       Utils.showModal('🤖 AI 解释 — ' + Utils.escapeHtml(term),
+        '<div style="margin-bottom:12px;padding:8px 12px;background:rgba(255,152,0,0.08);border-left:3px solid #FF9800;border-radius:4px;font-size:11px;color:#E67E22;">' +
+          I18n.t('aiDisclaimer') +
+        '</div>' +
         '<div style="background:var(--bg-main);border-radius:8px;padding:16px;font-size:14px;line-height:1.8;">' +
         Utils.escapeHtml(explanation).replace(/\n/g, '<br>') +
         '</div>',
         function() {}, '关闭');
     } catch(err) {
-      Utils.showToast('❌ ' + Utils.escapeHtml(err.message || '请求失败'), 'error');
+      Utils.showToast('❌ ' + Utils.escapeHtml(err.message || I18n.t('requestFailed')), 'error');
     }
   },
 
   // ⑪ AI 生成例句
   async _showAIExamples(term) {
     if (!Utils.isAdvancedMode()) {
-      Utils.showToast('请先在设置中开启高级模式', 'error');
+      Utils.showToast(I18n.t('advancedModeRequired'), 'error');
       return;
     }
     if (!Utils.isAIConfigured()) {
-      Utils.showToast('请先在设置中配置 AI API Key', 'error');
+      Utils.showToast(I18n.t('aiNotConfigured'), 'error');
       return;
     }
     const card = Store.getCard(this._cardId);
@@ -1188,12 +1259,15 @@ const StudyPage = {
     try {
       const examples = await Utils.aiGenerateExamples(term, context);
       Utils.showModal('📝 AI 例句 — ' + Utils.escapeHtml(term),
+        '<div style="margin-bottom:12px;padding:8px 12px;background:rgba(255,152,0,0.08);border-left:3px solid #FF9800;border-radius:4px;font-size:11px;color:#E67E22;">' +
+          I18n.t('aiDisclaimer') +
+        '</div>' +
         '<div style="background:var(--bg-main);border-radius:8px;padding:16px;font-size:14px;line-height:2;">' +
         Utils.escapeHtml(examples).replace(/\n/g, '<br>') +
         '</div>',
         function() {}, '关闭');
     } catch(err) {
-      Utils.showToast('❌ ' + Utils.escapeHtml(err.message || '请求失败'), 'error');
+      Utils.showToast('❌ ' + Utils.escapeHtml(err.message || I18n.t('requestFailed')), 'error');
     }
   },
 
@@ -1205,11 +1279,11 @@ const StudyPage = {
 
   async _showAIQuiz() {
     if (!Utils.isAdvancedMode()) {
-      Utils.showToast('请先在设置中开启高级模式', 'error');
+      Utils.showToast(I18n.t('advancedModeRequired'), 'error');
       return;
     }
     if (!Utils.isAIConfigured()) {
-      Utils.showToast('请先在设置中配置 AI API Key', 'error');
+      Utils.showToast(I18n.t('aiNotConfigured'), 'error');
       return;
     }
     const card = Store.getCard(this._cardId);
@@ -1219,29 +1293,111 @@ const StudyPage = {
     var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
     var typeRatio = { fill: qs.fill, choice: qs.choice, dictation: qs.dictation, total: qs.count };
 
-    // Show loading
-    Utils.showToast('⏳ AI 正在生成题目('+qs.count+'题)...', '');
+    // 每次都直接调用AI生成新题目，不使用缓存
+    this._generateQuizQuestions(card, qs, typeRatio);
+  },
+
+  // V7.3: Start the actual quiz generation flow — always calls AI directly
+  _generateQuizQuestions(card, qs, typeRatio) {
+    var self = this;
+    // Show loading with progress indication
+    Utils.showToast(I18n.t('aiGeneratingQuiz', { count: qs.count }), '');
+    var loadingSteps = ['🔍 '+I18n.t('aiQuizStep1'), '📝 '+I18n.t('aiQuizStep2'), '🔤 '+I18n.t('aiQuizStep3'), '✏️ '+I18n.t('aiQuizStep4')];
+    var currentStep = 0;
     let overlayClosed = false;
-    const overlay = Utils.showModal('🎯 AI 智能出题',
-      '<div style="text-align:center;padding:30px;"><p style="font-size:14px;color:var(--text-secondary);">⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:var(--text-hint);margin-top:8px;">生成 '+qs.count+' 道题(填空/选择/默写)，约需 3-8 秒</p></div>',
-      function() { overlayClosed = true; }, '取消');
+    const overlay = Utils.showModal(I18n.t('aiQuizTitle'),
+      '<div style="text-align:center;padding:30px;">' +
+        '<div style="font-size:40px;margin-bottom:12px;animation:pulse 1.5s ease-in-out infinite;">⏳</div>' +
+        '<p id="ai-quiz-step" style="font-size:14px;color:var(--text-secondary);">' + loadingSteps[0] + '</p>' +
+        '<p style="font-size:12px;color:var(--text-hint);margin-top:8px;">' + I18n.t('aiQuizProgress', { count: qs.count }) + '</p>' +
+        '<style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}</style>' +
+      '</div>',
+      function() { overlayClosed = true; }, I18n.t('cancel'));
     this._quizOverlay = overlay;
     var loadingCloseBtn = overlay.querySelector('.modal-close');
     if (loadingCloseBtn) loadingCloseBtn.onclick = function() { overlayClosed = true; overlay.remove(); };
 
+    // Rotate loading steps to show progress
+    var stepTimer = setInterval(function() {
+      currentStep = (currentStep + 1) % loadingSteps.length;
+      var stepEl = document.getElementById('ai-quiz-step');
+      if (stepEl) stepEl.textContent = loadingSteps[currentStep];
+    }, 2000);
+
+    (async function() {
+      try {
+        var questions = await Utils.aiGenerateQuiz(card.content, card.title, qs.count, typeRatio);
+        clearInterval(stepTimer);
+        if (overlayClosed || !overlay.parentNode) return;
+        self._quizData = questions;
+        self._quizIndex = 0;
+        self._quizAnswers = new Array(questions.length).fill(null);
+        self._renderQuizQuestion(overlay);
+      } catch(err) {
+        clearInterval(stepTimer);
+        if (!overlayClosed && overlay && overlay.parentNode) {
+          var body = overlay.querySelector('.modal-body');
+          if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || I18n.t('aiQuizFailed')) + '</div>';
+          var footer = overlay.querySelector('.modal-footer');
+          if (footer) {
+            footer.innerHTML = '<button class="btn btn-primary confirm-btn" id="quiz-err-close-btn">关闭</button>';
+            var errConfirmBtn = footer.querySelector('#quiz-err-close-btn');
+            if (errConfirmBtn) errConfirmBtn.addEventListener('click', function() { overlay.remove(); });
+          }
+          var errCloseBtn = overlay.querySelector('.modal-close');
+          if (errCloseBtn) errCloseBtn.onclick = function() { overlay.remove(); };
+        }
+      }
+    })();
+  },
+
+  // V7.2: Focused quiz — at least half questions target wrong answer content
+  async _showAIQuizFocused(wrongContents, card) {
+    var qs = (function(){try{return JSON.parse(localStorage.getItem('aiQuizSettings')||'{"count":8,"fill":3,"choice":3,"dictation":2}');}catch(e){return{count:8,fill:3,choice:3,dictation:2};}})();
+    var typeRatio = { fill: qs.fill, choice: qs.choice, dictation: qs.dictation, total: qs.count };
+    var self = this;
+
+    Utils.showToast(I18n.t('aiGeneratingFocusedQuiz', { count: qs.count }), '');
+    let overlayClosed = false;
+    var loadingSteps = ['🔍 '+I18n.t('aiQuizStepF1'), '📝 '+I18n.t('aiQuizStepF2'), '🔤 '+I18n.t('aiQuizStepF3'), '✏️ '+I18n.t('aiQuizStepF4')];
+    var currentStep = 0;
+    const overlay = Utils.showModal(I18n.t('aiQuizFocusedTitle'),
+      '<div style="text-align:center;padding:30px;">' +
+        '<div style="font-size:40px;margin-bottom:12px;animation:pulse 1.5s ease-in-out infinite;">⏳</div>' +
+        '<p id="ai-quiz-focused-step" style="font-size:14px;color:var(--text-secondary);">' + loadingSteps[0] + '</p>' +
+        '<p style="font-size:12px;color:var(--text-hint);margin-top:8px;">' + I18n.t('aiFocusedQuizHint') + '</p>' +
+        '<style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}</style>' +
+      '</div>',
+      function() { overlayClosed = true; }, I18n.t('cancel'));
+    self._quizOverlay = overlay;
+    var loadingCloseBtn = overlay.querySelector('.modal-close');
+    if (loadingCloseBtn) loadingCloseBtn.onclick = function() { overlayClosed = true; overlay.remove(); };
+
+    var stepTimer = setInterval(function() {
+      currentStep = (currentStep + 1) % loadingSteps.length;
+      var stepEl = document.getElementById('ai-quiz-focused-step');
+      if (stepEl) stepEl.textContent = loadingSteps[currentStep];
+    }, 2000);
+
     try {
-      var questions = await Utils.aiGenerateQuiz(card.content, card.title, qs.count, typeRatio);
+      var questions = await Utils.aiGenerateQuizFocused(card.content, card.title, qs.count, typeRatio, wrongContents);
+      clearInterval(stepTimer);
       if (overlayClosed || !overlay.parentNode) return;
-      this._quizData = questions;
-      this._quizIndex = 0;
-      this._quizAnswers = new Array(questions.length).fill(null);
-      this._renderQuizQuestion(overlay);
+      self._quizData = questions;
+      self._quizIndex = 0;
+      self._quizAnswers = new Array(questions.length).fill(null);
+      self._renderQuizQuestion(overlay);
     } catch(err) {
+      clearInterval(stepTimer);
       if (!overlayClosed && overlay && overlay.parentNode) {
         var body = overlay.querySelector('.modal-body');
         if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败') + '</div>';
         var footer = overlay.querySelector('.modal-footer');
-        if (footer) footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
+        if (footer) {
+          footer.innerHTML = '<button class="btn btn-primary confirm-btn" id="quiz-err-close-btn2">关闭</button>';
+          var errConfirmBtn = footer.querySelector('#quiz-err-close-btn2');
+          if (errConfirmBtn) errConfirmBtn.addEventListener('click', function() { overlay.remove(); });
+        }
         var errCloseBtn = overlay.querySelector('.modal-close');
         if (errCloseBtn) errCloseBtn.onclick = function() { overlay.remove(); };
       }
@@ -1310,7 +1466,7 @@ const StudyPage = {
         '<button class="btn btn-primary confirm-btn" style="display:none;">查看结果</button>';
     }
 
-    // Bind option clicks
+    // Bind option clicks (choice type)
     var self = this;
     var optionsContainer = body.querySelector('#quiz-options');
     if (optionsContainer) {
@@ -1333,6 +1489,34 @@ const StudyPage = {
         var submitBtn = footer ? footer.querySelector('#quiz-submit-btn') : null;
         if (submitBtn) submitBtn.disabled = false;
       });
+    }
+
+    // V7.2 Fix: Enable submit button for fill/dictation inputs when text is entered
+    var fillInput = body.querySelector('#quiz-fill-input');
+    var dictInput = body.querySelector('#quiz-dictation-input');
+    if (fillInput || dictInput) {
+      var inputEl = fillInput || dictInput;
+      // Restore previously stored answer
+      if (self._quizAnswers[idx]) { inputEl.value = self._quizAnswers[idx]; }
+      var enableSubmit = function() {
+        var sb = footer ? footer.querySelector('#quiz-submit-btn') : null;
+        if (sb) sb.disabled = (inputEl.value.trim() === '');
+        // Also store answer as user types
+        self._quizAnswers[idx] = inputEl.value.trim();
+      };
+      inputEl.addEventListener('input', enableSubmit);
+      inputEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var sb = footer ? footer.querySelector('#quiz-submit-btn') : null;
+          if (sb && !sb.disabled) { self._handleQuizSubmit(overlay, q, idx); }
+        }
+      });
+      // If there's already a stored answer, enable submit immediately
+      if (inputEl.value.trim()) {
+        var sb = footer ? footer.querySelector('#quiz-submit-btn') : null;
+        if (sb) sb.disabled = false;
+      }
     }
 
     // Bind submit button
@@ -1368,32 +1552,59 @@ const StudyPage = {
     if (!userAnswer) return;
 
     var isCorrect = false;
+    var correctLetter = null; // V7.2 Fix: extracted letter for choice answer comparison
     if (q.type === 'fill' || q.type === 'dictation') {
       // Fuzzy comparison for fill/dictation
       var normUser = (userAnswer||'').replace(/\s+/g,'').toLowerCase();
       var normAnswer = (q.answer||'').replace(/\s+/g,'').toLowerCase();
       isCorrect = normUser === normAnswer || (normUser.length > 1 && normAnswer.indexOf(normUser) >= 0) || (normAnswer.length > 1 && normUser.indexOf(normAnswer) >= 0);
     } else {
-      isCorrect = userAnswer === q.answer;
-    }
-
-    // Show feedback
-    var feedbackEl = overlay.querySelector('#quiz-feedback');
-    if (feedbackEl) {
-      feedbackEl.style.display = '';
-      if (isCorrect) {
-        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(7,193,96,0.1);border:1px solid #07C160;border-radius:8px;color:#07C160;font-size:13px;">✅ 正确！' + (q.explanation ? '<br><span style="font-size:12px;color:var(--text-secondary);">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
-      } else {
-        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(250,81,81,0.1);border:1px solid #FA5151;border-radius:8px;color:#FA5151;font-size:13px;">❌ 错误！正确答案是 <b>' + Utils.escapeHtml(q.answer) + '</b>' + (q.explanation ? '<br><span style="font-size:12px;color:var(--text-secondary);">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
+      // V7.2 Fix: Robust choice answer — AI may return "A", "A.", "A. xxx", or full option text
+      // Extract raw option text by stripping A/B/C/D prefix, then compare
+      var userLetter = userAnswer; // 'A', 'B', etc.
+      var userOptText = null;
+      if (q.options && q.options.length) {
+        var ui = userLetter ? userLetter.charCodeAt(0) - 65 : -1;
+        if (ui >= 0 && ui < q.options.length) {
+          userOptText = (q.options[ui]||'').replace(/^[A-D][.、]\\s*/, '').trim();
+        }
+      }
+      // Extract correct letter from AI answer (may be full text)
+      correctLetter = StudyPage._extractChoiceLetter(q.answer, q.options);
+      isCorrect = userLetter === correctLetter;
+      // Also try text-level comparison as backup
+      if (!isCorrect && userOptText && q.answer) {
+        var ansClean = (q.answer||'').replace(/^[A-D][.、]\\s*/, '').trim();
+        isCorrect = userOptText === ansClean;
       }
     }
 
-    // Disable options
+    // Show feedback — V7.2 Fix: display correct answer text properly
+    var feedbackEl = overlay.querySelector('#quiz-feedback');
+    if (feedbackEl) {
+      feedbackEl.style.display = '';
+      // Build display-text for correct answer
+      var answerDisplay = q.answer;
+      if (q.type === 'choice' && correctLetter && q.options && q.options.length) {
+        var ci = correctLetter.charCodeAt(0) - 65;
+        if (ci >= 0 && ci < q.options.length) {
+          answerDisplay = correctLetter + '. ' + (q.options[ci]||'').replace(/^[A-D][.、]\s*/, '');
+        }
+      }
+      if (isCorrect) {
+        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(7,193,96,0.1);border:1px solid #07C160;border-radius:8px;color:#07C160;font-size:13px;">✅ 正确！' + (q.explanation ? '<br><span style="font-size:12px;color:var(--text-secondary);">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
+      } else {
+        feedbackEl.innerHTML = '<div style="padding:10px 14px;background:rgba(250,81,81,0.1);border:1px solid #FA5151;border-radius:8px;color:#FA5151;font-size:13px;">❌ 错误！正确答案是 <b>' + Utils.escapeHtml(answerDisplay) + '</b>' + (q.explanation ? '<br><span style="font-size:12px;color:var(--text-secondary);">💡 ' + Utils.escapeHtml(q.explanation) + '</span>' : '') + '</div>';
+      }
+    }
+
+    // Disable options — V7.2 Fix: use extracted correctLetter for highlighting
     var optionsContainer = overlay.querySelector('#quiz-options');
     if (optionsContainer) {
+      var highlightLetter = correctLetter || q.answer;
       optionsContainer.querySelectorAll('.quiz-option').forEach(function(el) {
         el.style.pointerEvents = 'none';
-        if (el.dataset.letter === q.answer) {
+        if (el.dataset.letter === highlightLetter) {
           el.style.borderColor = '#07C160';
           el.style.background = 'rgba(7,193,96,0.15)';
         } else if (el.dataset.letter === userAnswer && !isCorrect) {
@@ -1403,22 +1614,41 @@ const StudyPage = {
       });
     }
 
-    // Update footer
+    // Update footer — V7.2 修复：最后一题显示"完成"，非最后一题显示"下一题"和"跳过并查看结果"
     var footer = overlay.querySelector('.modal-footer');
     if (footer) {
       var isLast = idx >= this._quizData.length - 1;
-      footer.innerHTML =
-        '<button class="btn btn-secondary" id="quiz-prev-btn" ' + (idx === 0 ? 'disabled' : '') + '>◀ 上一题</button>' +
-        '<button class="btn btn-secondary" id="quiz-next-btn" ' + (isLast ? 'disabled' : '') + '>下一题 ▶</button>' +
-        '<button class="btn btn-primary confirm-btn">' + (isLast ? '查看结果' : '跳过并查看结果') + '</button>';
+      if (isLast) {
+        // 最后一题：显示"完成"按钮，点击直接查看结果
+        footer.innerHTML =
+          '<button class="btn btn-secondary" id="quiz-prev-btn" ' + (idx === 0 ? 'disabled' : '') + '>◀ 上一题</button>' +
+          '<button class="btn" id="quiz-finish-btn" style="background:#07C160;color:white;border:none;font-weight:600;padding:8px 20px;">✅ 完成</button>';
+      } else {
+        footer.innerHTML =
+          '<button class="btn btn-secondary" id="quiz-prev-btn" ' + (idx === 0 ? 'disabled' : '') + '>◀ 上一题</button>' +
+          '<button class="btn btn-secondary" id="quiz-next-btn">下一题 ▶</button>' +
+          '<button class="btn btn-primary confirm-btn">跳过并查看结果</button>';
+      }
 
       var self = this;
-      footer.querySelector('#quiz-next-btn')?.addEventListener('click', function() {
-        if (self._quizIndex < self._quizData.length - 1) {
-          self._quizIndex++;
-          self._renderQuizQuestion(overlay);
-        }
-      });
+      // 下一题按钮
+      var nextBtn = footer.querySelector('#quiz-next-btn');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function() {
+          if (self._quizIndex < self._quizData.length - 1) {
+            self._quizIndex++;
+            self._renderQuizQuestion(overlay);
+          }
+        });
+      }
+      // 完成按钮（最后一题）
+      var finishBtn = footer.querySelector('#quiz-finish-btn');
+      if (finishBtn) {
+        finishBtn.addEventListener('click', function() {
+          self._showQuizResults(overlay);
+        });
+      }
+      // 上一题按钮
       footer.querySelector('#quiz-prev-btn')?.addEventListener('click', function() {
         if (self._quizIndex > 0) {
           self._quizIndex--;
@@ -1426,14 +1656,14 @@ const StudyPage = {
         }
       });
 
-      // Confirm button → show results
+      // 确认按钮 → 跳过并查看结果
       var confirmBtn = footer.querySelector('.confirm-btn');
       if (confirmBtn) {
         confirmBtn.addEventListener('click', function() {
           self._showQuizResults(overlay);
         });
       }
-      // Close button (✕) always closes normally — never redirects
+      // Close button (✕) always closes normally
       var closeBtn = overlay.querySelector('.modal-close');
       if (closeBtn) {
         closeBtn.onclick = function() { overlay.remove(); };
@@ -1443,10 +1673,33 @@ const StudyPage = {
 
   _showQuizResults(overlay) {
     if (!overlay) return;
+    var self = this;
     var total = this._quizData.length;
+    // V7.2 Fix: Use robust comparison for each question
+    function isAnswerCorrect(q, userAns) {
+      if (!userAns) return false;
+      if (q.type === 'choice') {
+        var correctLetter = StudyPage._extractChoiceLetter(q.answer, q.options);
+        return userAns === correctLetter;
+      } else {
+        var normUser = (userAns||'').replace(/\s+/g,'').toLowerCase();
+        var normAnswer = (q.answer||'').replace(/\s+/g,'').toLowerCase();
+        return normUser === normAnswer || (normUser.length > 1 && normAnswer.indexOf(normUser) >= 0) || (normAnswer.length > 1 && normUser.indexOf(normAnswer) >= 0);
+      }
+    }
+    function getAnswerDisplay(q) {
+      if (q.type === 'choice' && q.options && q.options.length) {
+        var letter = StudyPage._extractChoiceLetter(q.answer, q.options);
+        var ci = letter ? letter.charCodeAt(0) - 65 : -1;
+        if (ci >= 0 && ci < q.options.length) {
+          return letter + '. ' + (q.options[ci]||'').replace(/^[A-D][.、]\s*/, '');
+        }
+      }
+      return q.answer;
+    }
     var correctCount = 0;
     for (var i = 0; i < total; i++) {
-      if (this._quizAnswers[i] === this._quizData[i].answer) correctCount++;
+      if (isAnswerCorrect(this._quizData[i], this._quizAnswers[i])) correctCount++;
     }
     var pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
     var emoji = pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚';
@@ -1462,13 +1715,14 @@ const StudyPage = {
           '<div style="font-size:13px;color:var(--text-secondary);margin-bottom:20px;">共 ' + total + ' 题，答对 <b>' + correctCount + '</b> 题</div>' +
           '<div style="text-align:left;max-height:40vh;overflow-y:auto;">' +
             this._quizData.map(function(q, i) {
-              var userAns = this._quizAnswers[i];
-              var isCorrect = userAns === q.answer;
+              var userAns = self._quizAnswers[i];
+              var isCorrect = isAnswerCorrect(q, userAns);
+              var answerDisplay = getAnswerDisplay(q);
               return '<div style="padding:8px 12px;margin-bottom:6px;background:var(--bg-main);border-radius:8px;border-left:4px solid ' + (isCorrect ? '#07C160' : '#FA5151') + ';font-size:13px;">' +
-                '<div style="font-weight:500;">' + (i + 1) + '. ' + Utils.escapeHtml(q.question) + '</div>' +
+                '<div style="font-weight:500;">' + (i + 1) + '. ' + Utils.escapeHtml(q.question || q.sentence || '') + '</div>' +
                 '<div style="color:var(--text-hint);font-size:12px;margin-top:2px;">' +
                   '你的答案: <b style="color:' + (isCorrect ? '#07C160' : '#FA5151') + ';">' + (userAns || '未答') + '</b> ' +
-                  (isCorrect ? '✅' : '→ 正确答案: <b style="color:#07C160;">' + Utils.escapeHtml(q.answer) + '</b>') +
+                  (isCorrect ? '✅' : '→ 正确答案: <b style="color:#07C160;">' + Utils.escapeHtml(answerDisplay) + '</b>') +
                 '</div>' +
               '</div>';
             }, this).join('') +
@@ -1478,14 +1732,40 @@ const StudyPage = {
 
     var footer = overlay.querySelector('.modal-footer');
     if (footer) {
+      // V7.2: Enhanced footer with wrong-question retry
+      var wrongCount = total - correctCount;
+      var wrongBtnDisabled = wrongCount === 0 ? 'disabled' : '';
       footer.innerHTML =
-        '<button class="btn btn-secondary" id="quiz-retry-btn">🔄 重新出题</button>' +
-        '<button class="btn btn-primary" id="quiz-save-btn" style="background:#07C160;color:white;border:none;">💾 保存记录</button>' +
-        '<button class="btn confirm-btn">关闭</button>';
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">' +
+          '<button class="btn btn-secondary" id="quiz-retry-btn" style="flex:1;min-width:100px;">🔄 全部重出</button>' +
+          '<button class="btn" id="quiz-wrong-retry-btn" ' + wrongBtnDisabled + ' style="flex:1;min-width:100px;background:linear-gradient(135deg,#FF6B35,#FF9800);color:white;border:none;font-weight:600;">🎯 错题重练('+wrongCount+'题)</button>' +
+          '<button class="btn" id="quiz-save-btn" style="flex:1;min-width:100px;background:#07C160;color:white;border:none;">💾 保存</button>' +
+          '<button class="btn confirm-btn" style="min-width:60px;">关闭</button>' +
+        '</div>';
 
       footer.querySelector('.confirm-btn').addEventListener('click', function() { overlay.remove(); });
       var self = this;
       footer.querySelector('#quiz-retry-btn')?.addEventListener('click', function() { overlay.remove(); self._showAIQuiz(); });
+      // V7.2: Wrong-question retry — generate new questions focused on wrong-answer content
+      footer.querySelector('#quiz-wrong-retry-btn')?.addEventListener('click', function() {
+        if (wrongCount === 0) return;
+        // Collect wrong answers' content to focus on
+        var wrongContents = [];
+        for (var i = 0; i < total; i++) {
+          if (!isAnswerCorrect(self._quizData[i], self._quizAnswers[i])) {
+            var q = self._quizData[i];
+            var ans = q.answer || '';
+            var ctx = (q.question || q.sentence || '') + ' → ' + ans;
+            wrongContents.push(ctx);
+          }
+        }
+        overlay.remove();
+        var card = Store.getCard(self._cardId);
+        if (card) {
+          // Generate focused quiz: at least half questions target wrong content
+          self._showAIQuizFocused(wrongContents, card);
+        }
+      });
       footer.querySelector('#quiz-save-btn')?.addEventListener('click', function() {
         var card = Store.getCard(self._cardId);
         Store.saveQuizRecord({
@@ -1499,7 +1779,7 @@ const StudyPage = {
           total: total,
           pct: pct
         });
-        Utils.showToast('💾 AI出题记录已保存', 'success');
+        Utils.showToast(I18n.t('aiQuizSaved'), 'success');
         var saveBtn = footer.querySelector('#quiz-save-btn');
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '✅ 已保存'; }
       });

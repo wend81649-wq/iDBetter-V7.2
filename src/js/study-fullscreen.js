@@ -253,17 +253,31 @@ const FullscreenStudy = {
 
     var self = this;
     Utils.showToast('⏳ AI 正在生成题目...', '');
+    var loadingSteps = ['🔍 正在分析文本内容...', '📝 正在生成填空题...', '🔤 正在生成选择题...', '✏️ 正在生成默写题...'];
+    var currentStep = 0;
     var overlay = Utils.showModal('🎯 AI 智能出题',
-      '<div style="text-align:center;padding:30px;"><p>⏳ AI 正在分析文本并生成题目...</p><p style="font-size:12px;color:#888;margin-top:8px;">这可能需要 5-15 秒</p></div>',
+      '<div style="text-align:center;padding:30px;">' +
+        '<div style="font-size:40px;margin-bottom:12px;animation:pulse 1.5s ease-in-out infinite;">⏳</div>' +
+        '<p id="fs-ai-quiz-step" style="font-size:14px;color:var(--text-secondary);">' + loadingSteps[0] + '</p>' +
+        '<p style="font-size:12px;color:var(--text-hint);margin-top:8px;">这可能需要 5-15 秒</p>' +
+        '<style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}</style>' +
+      '</div>',
       function() {}, '取消');
+    var stepTimer = setInterval(function() {
+      currentStep = (currentStep + 1) % loadingSteps.length;
+      var stepEl = document.getElementById('fs-ai-quiz-step');
+      if (stepEl) stepEl.textContent = loadingSteps[currentStep];
+    }, 2000);
 
     try {
       var questions = await Utils.aiGenerateQuiz(self._content, self._title, 5);
+      clearInterval(stepTimer);
       self._quizData = questions;
       self._quizIndex = 0;
       self._quizAnswers = new Array(questions.length).fill(null);
       self._renderQuizQuestion(overlay);
     } catch(err) {
+      clearInterval(stepTimer);
       var body = overlay.querySelector('.modal-body');
       if (body) {
         body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ ' + Utils.escapeHtml(err.message || '生成失败，请重试') + '</div>';

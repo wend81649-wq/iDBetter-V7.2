@@ -48,8 +48,8 @@
   --content-padding: 24px;
 
   /* 过渡 */
-  --transition-fast: 0.15s ease;
-  --transition-normal: 0.25s ease;
+  --transition-fast: 0.15s cubic-bezier(0.4, 0.0, 0.2, 1);
+  --transition-normal: 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
 
   /* 滚动条 */
   --scrollbar-width: 6px;
@@ -264,10 +264,12 @@ html, body {
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
+  transition: opacity var(--transition-normal);
 }
 
 #sidebar.collapsed .sidebar-title {
   display: none;
+  opacity: 0;
 }
 
 /* 导航菜单 */
@@ -316,10 +318,12 @@ html, body {
 
 .nav-item .nav-label {
   overflow: hidden;
+  transition: opacity var(--transition-normal);
 }
 
 #sidebar.collapsed .nav-item .nav-label {
   display: none;
+  opacity: 0;
 }
 
 #sidebar.collapsed .nav-item {
@@ -351,6 +355,13 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+.sidebar-footer .storage-path {
+  transition: opacity var(--transition-normal);
+}
+#sidebar.collapsed .sidebar-footer .storage-path {
+  display: none;
+  opacity: 0;
 }
 #sidebar.collapsed #sidebar-avatar-area {
   justify-content: center;
@@ -697,9 +708,10 @@ textarea.input {
   border-radius: var(--radius-lg);
   padding: 24px;
   min-width: 400px;
-  max-width: 560px;
-  max-height: 80vh;
-  overflow-y: auto;
+  max-width: 90vw;
+  max-height: 90vh;
+  overflow: auto;
+  resize: both;
   box-shadow: var(--shadow-lg);
   animation: slideUp 0.2s ease;
 }
@@ -743,6 +755,7 @@ textarea.input {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
+  padding-right: 18px; /* V7.3: 避免与 resize 手柄重叠 */
 }
 
 /* 搜索框 */
@@ -1308,7 +1321,38 @@ body.dynamic-mode .preset-themes button:hover {
 /* 全屏学习模式 - 深色主题 */
 body.study-maximized {
   background: #1a1a2e !important;
+  --bg-main: #1a1a2e;
+  --bg-card: #252540;
+  --bg-sidebar: #16213e;
+  --bg-input: #2a2a45;
+  --bg-hover: #2a2a45;
+  --text-primary: #e0e0e0;
+  --text-secondary: #a0a0b0;
+  --text-hint: #707080;
+  --border: #333350;
+  --border-light: #2a2a45;
 }
+
+/* V7.3: 全屏配色方案 A — 三层渐变（默认） */
+body.study-scheme-a #custom-titlebar { background: #0f0f23 !important; border-bottom-color: #1a1a3a !important; }
+body.study-scheme-a #content-area { background: #1a1a2e !important; }
+body.study-scheme-a #study-scroll-container { background: #1e1e36 !important; }
+body.study-scheme-a #study-text-container { background: #1e1e36 !important; color: #e8e8e8 !important; }
+body.study-scheme-a .study-bottom-bar { background: #0f0f23 !important; border-top-color: #1a1a3a !important; }
+
+/* V7.3: 全屏配色方案 B — 毛玻璃悬浮 */
+body.study-scheme-b #custom-titlebar { background: #0f0f23 !important; border-bottom-color: #1a1a3a !important; }
+body.study-scheme-b #content-area { background: #1a1a2e !important; }
+body.study-scheme-b #study-scroll-container { background: #1a1a2e !important; }
+body.study-scheme-b #study-text-container { background: #1a1a2e !important; color: #e0e0e0 !important; }
+body.study-scheme-b .study-bottom-bar { background: rgba(15,15,35,0.92) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid rgba(255,255,255,0.08) !important; }
+
+/* V7.3: 全屏配色方案 C — 高对比分割（绿线） */
+body.study-scheme-c #custom-titlebar { background: #16213e !important; border-bottom-color: #1a1a3a !important; }
+body.study-scheme-c #content-area { background: #1a1a2e !important; }
+body.study-scheme-c #study-scroll-container { background: #1a1a2e !important; }
+body.study-scheme-c #study-text-container { background: #1a1a2e !important; color: #e0e0e0 !important; }
+body.study-scheme-c .study-bottom-bar { background: #0d1b2a !important; border-top: 2px solid #07C160 !important; }
 
 /* ==========================================
    深色主题 (夜间模式)
@@ -1406,39 +1450,91 @@ body.dark-theme .blank-wrapper.active .blank-content {
   transition: opacity 0.5s ease;
 }
 
-/* V7.1: 全屏学习浮动窗口控制工具栏 */
+/* V7.3: 全屏学习浮动窗口控制工具栏 — 替代标题栏按钮，尺寸位置一致 */
 #study-fullscreen-toolbar {
   position: fixed;
-  top: 8px;
-  right: 12px;
+  top: 0;
+  right: 0;
   z-index: 2001;
   display: flex;
-  gap: 4px;
-  background: rgba(22, 33, 62, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  padding: 4px 6px;
+  align-items: center;
+  height: 32px;
+  -webkit-app-region: no-drag;
 }
 #study-fullscreen-toolbar button {
+  width: 46px;
+  height: 32px;
+  border: none;
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.15);
   color: #ccc;
-  width: 30px;
-  height: 26px;
-  border-radius: 4px;
+  font-size: 13px;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s;
+  transition: background 0.1s ease;
+  font-family: inherit;
+  outline: none;
 }
 #study-fullscreen-toolbar button:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
 }
 #study-fullscreen-toolbar button:active {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.15);
+}
+#fs-toolbar-close:hover {
+  background: #E81123 !important;
+  color: white !important;
+}
+
+/* V7.3: 全屏配色方案切换按钮 */
+#btn-color-scheme {
+  position: fixed;
+  top: 6px;
+  right: 150px;
+  z-index: 2001;
+  width: 28px;
+  height: 20px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.08);
+  color: #aaa;
+  font-size: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  -webkit-app-region: no-drag;
+}
+#btn-color-scheme:hover {
+  background: rgba(255,255,255,0.18);
+  color: #fff;
+}
+
+/* V7.3: AI智能挖空提示芯片（多选） */
+.ai-hint-chip {
+  display: inline-block;
+  padding: 5px 10px;
+  font-size: 11px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+  user-select: none;
+}
+.ai-hint-chip:hover {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+}
+.ai-hint-chip.active {
+  background: var(--primary);
+  color: white;
+  border-color: var(--primary);
+  font-weight: 500;
 }
 
 /* 开关组件 */
@@ -1901,6 +1997,12 @@ body.exam-fullscreen .exam-body {
   border: 1px solid var(--border-light);
 }
 
+/* V7.2: New heatmap container with week-based layout */
+.heatmap-container-v2 {
+  padding: 4px;
+  background: transparent;
+}
+
 .heatmap-cell {
   aspect-ratio: 1;
   border-radius: 3px;
@@ -1920,6 +2022,16 @@ body.exam-fullscreen .exam-body {
 .heatmap-cell.level-4 { background: rgba(7,193,96,0.75); }
 .heatmap-cell.level-5 { background: rgba(7,193,96,0.95); }
 .heatmap-cell.today { border: 2px solid #FFD700; }
+
+/* V7.2: New heatmap cell styles with animation */
+.heatmap-cell-v2 {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.heatmap-cell-v2:hover {
+  transform: scale(1.25);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  z-index: 2;
+}
 
 /* 成就徽章展示 */
 .badge-showcase {

@@ -1639,48 +1639,140 @@ const EditorPage = {
     }
   },
 
-  // V7.2: AI Smart Blanks
+  // V7.2: AI Smart Blanks — with user guidance and loading state
   async _showAISmartBlanks(card) {
-    if (!Utils.isAdvancedMode()) { Utils.showToast('请先在设置中开启高级模式','error'); return; }
-    if (!Utils.isAIConfigured()) { Utils.showToast('请先在设置中配置 AI API Key','error'); return; }
-    if (!card.content || card.content.trim().length < 20) { Utils.showToast('文本内容太短，至少需要20字','error'); return; }
+    if (!Utils.isAdvancedMode()) { Utils.showToast(I18n.t('advancedModeRequired'),'error'); return; }
+    if (!Utils.isAIConfigured()) { Utils.showToast(I18n.t('aiNotConfigured'),'error'); return; }
+    if (!card.content || card.content.trim().length < 20) { Utils.showToast(I18n.t('contentTooShort'),'error'); return; }
 
-    Utils.showToast('⏳ AI 正在分析并推荐挖空位置...','');
     var self = this;
-    try {
-      var suggestions = await Utils.aiSmartBlanks(card.content, card.title, card.blanks || []);
-      if (!suggestions || suggestions.length === 0) { Utils.showToast('AI 未找到合适的挖空位置，请尝试手动挖空','error'); return; }
 
-      // Show suggestions in a modal for user to accept/reject
-      var itemsHtml = suggestions.map(function(item, i) {
-        var text = card.content.substring(item.start, item.end);
-        return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-light);">' +
-          '<input type="checkbox" id="ai-blank-'+i+'" checked data-start="'+item.start+'" data-end="'+item.end+'">' +
-          '<label for="ai-blank-'+i+'" style="flex:1;font-size:13px;cursor:pointer;">' +
-            '<span style="background:var(--primary);color:white;padding:1px 8px;border-radius:3px;font-weight:500;">'+Utils.escapeHtml(text)+'</span>' +
-            (item.reason ? ' <span style="font-size:11px;color:var(--text-hint);">— '+Utils.escapeHtml(item.reason)+'</span>' : '') +
-          '</label></div>';
-      }).join('');
+    // Step 1: Show prompt input modal — let user tell AI what to focus on
+    // V7.3: Toggle-based multi-select chips via global helper function
+    window._toggleAiHintChip = function(el, hintText) {
+      var textarea = document.getElementById('ai-blank-hint');
+      if (!textarea) return;
+      var current = textarea.value.trim();
+      if (current.indexOf(hintText) !== -1) {
+        // Remove this hint
+        var parts = current.split('；');
+        var filtered = parts.filter(function(p) { return p.trim() !== hintText; });
+        textarea.value = filtered.join('；');
+        el.classList.remove('active');
+      } else {
+        // Add this hint
+        textarea.value = current ? current + '；' + hintText : hintText;
+        el.classList.add('active');
+      }
+    };
 
-      Utils.showModal('🤖 AI 推荐挖空 ('+suggestions.length+'处)',
-        '<p style="font-size:12px;color:var(--text-hint);margin-bottom:8px;">勾选要应用的挖空位置：</p>' +
-        '<div style="max-height:50vh;overflow-y:auto;margin-bottom:12px;">'+itemsHtml+'</div>',
-        async function(overlay) {
-          var checks = overlay.querySelectorAll('input[type="checkbox"]:checked');
-          var newBlanks = [];
-          checks.forEach(function(cb) {
-            newBlanks.push({ start: parseInt(cb.dataset.start), end: parseInt(cb.dataset.end), correctCount: 0, wrongCount: 0, lastCorrectDate: null });
-          });
-          if (newBlanks.length > 0) {
-            var allBlanks = (card.blanks || []).concat(newBlanks).sort(function(a, b) { return a.start - b.start; });
-            await Store.updateCard(card.id, { blanks: allBlanks });
-            Utils.showToast('✅ 已添加 '+newBlanks.length+' 个AI挖空','success');
-            self.renderEditMode();
+    Utils.showModal(I18n.t('smartBlankTitle'),
+      '<div class="flex flex-col gap-md">' +
+        '<p style="font-size:13px;color:var(--text-secondary);">' + I18n.t('aiBlankHintPrompt') + '</p>' +
+        '<textarea id="ai-blank-hint" class="input" placeholder="' + I18n.t('aiBlankHintPlaceholder') + '" ' +
+        'style="width:100%;min-height:60px;font-size:13px;resize:vertical;"></textarea>' +
+        // V7.3: Multi-select toggle chips
+        '<p style="font-size:11px;color:var(--text-hint);margin-bottom:0;">' + I18n.t('aiBlankExampleLabel') + '</p>' +
+        '<div id="ai-hint-chips" style="display:flex;flex-wrap:wrap;gap:6px;">' +
+          '<span class="ai-hint-chip" onclick="window._toggleAiHintChip(this,\'' + I18n.t('aiBlankExample1').replace(/'/g, "\\'") + '\')">' + I18n.t('aiBlankExample1') + '</span>' +
+          '<span class="ai-hint-chip" onclick="window._toggleAiHintChip(this,\'' + I18n.t('aiBlankExample2').replace(/'/g, "\\'") + '\')">' + I18n.t('aiBlankExample2') + '</span>' +
+          '<span class="ai-hint-chip" onclick="window._toggleAiHintChip(this,\'' + I18n.t('aiBlankExample3').replace(/'/g, "\\'") + '\')">' + I18n.t('aiBlankExample3') + '</span>' +
+          '<span class="ai-hint-chip" onclick="window._toggleAiHintChip(this,\'' + I18n.t('aiBlankExample4').replace(/'/g, "\\'") + '\')">' + I18n.t('aiBlankExample4') + '</span>' +
+        '</div>' +
+        '<p style="font-size:11px;color:var(--text-hint);">' + I18n.t('aiBlankHintDesc') + '</p>' +
+      '</div>',
+      async function(overlay) {
+        var userHint = overlay.querySelector('#ai-blank-hint').value.trim();
+
+        // Step 2: Replace modal body with loading indicator
+        var body = overlay.querySelector('.modal-body');
+        var loadingSteps = [
+          '🔍 ' + I18n.t('analyzingTextStructure'),
+          '🧠 ' + I18n.t('identifyingKeyPoints'),
+          '✂️ ' + I18n.t('generatingBlankSuggestions')
+        ];
+        var currentStep = 0;
+        if (body) {
+          body.innerHTML = '<div style="text-align:center;padding:40px 20px;">' +
+            '<div style="font-size:40px;margin-bottom:16px;animation:pulse 1.5s ease-in-out infinite;">⏳</div>' +
+            '<p id="ai-blank-step" style="font-size:15px;color:var(--text-primary);font-weight:500;">' + loadingSteps[0] + '</p>' +
+            '<p style="font-size:12px;color:var(--text-hint);margin-top:8px;">' + I18n.t('aiWaitMessage') + '</p>' +
+            '<style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}</style>' +
+          '</div>';
+        }
+        // Disable confirm/cancel buttons during loading
+        var footer = overlay.querySelector('.modal-footer');
+        if (footer) {
+          footer.innerHTML = '<span style="font-size:12px;color:var(--text-hint);">' + I18n.t('aiAnalyzing') + '</span>';
+        }
+        var closeBtn = overlay.querySelector('.modal-close');
+        if (closeBtn) closeBtn.style.display = 'none';
+
+        // Step 2.5: Rotate through loading steps to show progress
+        var stepTimer = setInterval(function() {
+          currentStep = (currentStep + 1) % loadingSteps.length;
+          var stepEl = document.getElementById('ai-blank-step');
+          if (stepEl) stepEl.textContent = loadingSteps[currentStep];
+        }, 2000);
+
+        // Step 3: Call AI
+        try {
+          var suggestions = await Utils.aiSmartBlanks(card.content, card.title, card.blanks || [], userHint);
+          clearInterval(stepTimer);
+          if (!suggestions || suggestions.length === 0) {
+            if (body) body.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-hint);">' + I18n.t('aiNoBlanksFound') + '</div>';
+            if (footer) footer.innerHTML = '<button class="btn btn-primary confirm-btn">' + I18n.t('cancel') + '</button>';
+            if (closeBtn) closeBtn.style.display = '';
+            return;
           }
-        }, '应用选中('+suggestions.length+'个)');
-    } catch(err) {
-      Utils.showToast('❌ '+Utils.escapeHtml(err.message||'AI挖空失败'),'error');
-    }
+
+          // Step 4: Show results — replace modal content with checkbox list
+          var itemsHtml = suggestions.map(function(item, i) {
+            var text = card.content.substring(item.start, item.end);
+            return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-light);">' +
+              '<input type="checkbox" id="ai-blank-'+i+'" checked data-start="'+item.start+'" data-end="'+item.end+'">' +
+              '<label for="ai-blank-'+i+'" style="flex:1;font-size:13px;cursor:pointer;">' +
+                '<span style="background:var(--primary);color:white;padding:1px 8px;border-radius:3px;font-weight:500;">'+Utils.escapeHtml(text)+'</span>' +
+                (item.reason ? ' <span style="font-size:11px;color:var(--text-hint);">— '+Utils.escapeHtml(item.reason)+'</span>' : '') +
+              '</label></div>';
+          }).join('');
+
+          if (body) {
+            body.innerHTML = '<p style="font-size:12px;color:var(--text-hint);margin-bottom:8px;">' + I18n.t('aiSelectBlanks') + '</p>' +
+              '<div style="max-height:50vh;overflow-y:auto;margin-bottom:12px;">'+itemsHtml+'</div>';
+          }
+          if (footer) {
+            footer.innerHTML = '<button class="btn btn-secondary cancel-btn">' + I18n.t('cancel') + '</button>' +
+              '<button class="btn btn-primary confirm-btn">' + I18n.t('aiApplySelected', { count: suggestions.length }) + '</button>';
+            // Re-bind cancel button
+            footer.querySelector('.cancel-btn').addEventListener('click', function() { overlay.remove(); });
+            // Re-bind confirm: apply selected blanks
+            var confirmBtn = footer.querySelector('.confirm-btn');
+            confirmBtn.addEventListener('click', async function() {
+              var checks = overlay.querySelectorAll('input[type="checkbox"]:checked');
+              var newBlanks = [];
+              checks.forEach(function(cb) {
+                newBlanks.push({ start: parseInt(cb.dataset.start), end: parseInt(cb.dataset.end), correctCount: 0, wrongCount: 0, lastCorrectDate: null });
+              });
+              if (newBlanks.length > 0) {
+                var allBlanks = (card.blanks || []).concat(newBlanks).sort(function(a, b) { return a.start - b.start; });
+                await Store.updateCard(card.id, { blanks: allBlanks });
+                Utils.showToast(I18n.t('aiBlanksAdded', { count: newBlanks.length }),'success');
+                self.renderEditMode();
+              }
+              overlay.remove();
+            });
+          }
+          if (closeBtn) closeBtn.style.display = '';
+          return false; // 阻止自动关闭，让用户手动操作结果
+        } catch(err) {
+          clearInterval(stepTimer);
+          if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:#FA5151;">❌ '+Utils.escapeHtml(err.message||I18n.t('aiBlankFailed'))+'</div>';
+          if (footer) footer.innerHTML = '<button class="btn btn-primary confirm-btn">关闭</button>';
+          if (closeBtn) closeBtn.style.display = '';
+          return false; // prevent modal from closing on error
+        }
+      }, '开始分析');
   },
 
   // V7.2: Save tags from the editor tag input

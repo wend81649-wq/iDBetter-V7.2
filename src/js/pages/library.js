@@ -459,6 +459,23 @@ const LibraryPage = {
         <div class="card-progress mb-sm">
           <div class="card-progress-bar" style="width:${progress}%"></div>
         </div>
+        ${(()=>{
+          // V7.2: FSRS status and forgetting prediction
+          var fsrsStats = Utils.fsrsGetCardStats(card);
+          var predHtml = '';
+          if (fsrsStats.totalBlanks > 0) {
+            predHtml += '<div style="font-size:11px;color:var(--text-hint);margin-bottom:4px;">🧠 FSRS: 平均稳定性 <b>'+(fsrsStats.avgStability||0).toFixed(1)+'</b>天 · 难度 <b>'+(fsrsStats.avgDifficulty||0).toFixed(1)+'</b>/10';
+            if (fsrsStats.avgStability > 0) {
+              var estForget = Math.max(1, Math.round(fsrsStats.avgStability * 0.85));
+              predHtml += ' · 预计遗忘: <b style="color:#FF6B35;">~'+estForget+'天</b>';
+            }
+            predHtml += '</div>';
+            if (Utils.isAdvancedMode() && Utils.isAIConfigured()) {
+              predHtml += '<button class="btn btn-text btn-sm" onclick="event.stopPropagation();LibraryPage._aiPredictForget(\''+card.id+'\')" style="font-size:10px;color:var(--primary);padding:0;">🤖 AI详细预测</button>';
+            }
+          }
+          return predHtml;
+        })()}
         <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();LibraryPage.openEdit('${card.id}')" title="${I18n.t('editBlanks')}" style="min-width:70px;">✏️ ${I18n.t('editBlanks')}</button>
           <button class="btn btn-sm" onclick="event.stopPropagation();LibraryPage.openListen('${card.id}')" title="听读" style="min-width:70px;background:var(--bg-hover);color:var(--text-secondary);border:1px solid var(--border);">🎧 听读</button>
@@ -467,6 +484,37 @@ const LibraryPage = {
         </div>
       </div>
     `;
+  },
+
+  // V7.2: AI predict forgetting time for a card
+  async _aiPredictForget(cardId) {
+    var card = Store.getCard(cardId);
+    if (!card) return;
+    var fsrsStats = Utils.fsrsGetCardStats(card);
+    var reps = 0, lapses = 0;
+    (card.blanks||[]).forEach(function(b){reps+=(b.correctCount||0)+(b.wrongCount||0);lapses+=(b.wrongCount||0);});
+    Utils.showToast('⏳ AI 正在分析遗忘曲线...','');
+    try {
+      var pred = await Utils.aiPredictForgetting({
+        title: card.title,
+        stability: fsrsStats.avgStability,
+        difficulty: fsrsStats.avgDifficulty,
+        reps: reps,
+        lapses: lapses
+      });
+      var riskEmoji = pred.risk === 'high' ? '🔴' : pred.risk === 'medium' ? '🟡' : '🟢';
+      Utils.showModal('🧠 遗忘预测 — '+Utils.escapeHtml(card.title||''),
+        '<div style="text-align:center;padding:12px;">'+
+          '<div style="font-size:40px;margin-bottom:8px;">'+riskEmoji+'</div>'+
+          '<div style="font-size:24px;font-weight:700;color:var(--primary);">预计 '+pred.predictedDays+' 天后</div>'+
+          '<div style="font-size:14px;color:var(--text-secondary);margin-top:4px;">遗忘风险: <b>'+(pred.risk==='high'?'高':pred.risk==='medium'?'中':'低')+'</b></div>'+
+          '<div style="font-size:13px;color:var(--text-secondary);margin-top:12px;line-height:1.6;">💡 '+Utils.escapeHtml(pred.advice||'建议按时复习')+'</div>'+
+          '<div style="font-size:11px;color:var(--text-hint);margin-top:12px;">FSRS 稳定性: '+(fsrsStats.avgStability||0).toFixed(1)+'天 · 难度: '+(fsrsStats.avgDifficulty||0).toFixed(1)+'/10</div>'+
+        '</div>',
+        function(){}, '关闭');
+    } catch(err) {
+      Utils.showToast('❌ '+Utils.escapeHtml(err.message||'分析失败'),'error');
+    }
   },
 
   // V7.2: AI quiz directly from library card
